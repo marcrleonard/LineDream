@@ -1,0 +1,101 @@
+// The Python package's golden test (tests/test_all.py), shape for shape. Run it and compare its output
+// with tests/test_master_output.svg using rattle/tools/compare_svg.py.
+//
+//     golden [OUTPUT.svg]
+
+#![dialect(Rust)]
+
+use linedream::*;
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    let output = match std::env::args().nth(1) {
+        Some(path) => path,
+        None => String::from("test_output.svg"),
+    };
+
+    let mut canvas = Canvas::new(200.0, 200.0);
+    canvas.background_color = Some(String::from("beige"));
+
+    canvas.add(Point::new(100.0, 100.0).stroke("black"));
+
+    let mut pt2 = Point::new(100.0, 100.0).stroke("black");
+    pt2.transform(20.0, 5.0);
+    canvas.add(pt2);
+
+    let triangle = [(3.0, 3.0), (30.0, 20.0), (4.0, 18.0)];
+    canvas.add(Line::new(&triangle).closed(true).fill("blue").stroke("none"));
+
+    let mut p2 = Line::new(&triangle).closed(true).fill("blue").stroke("none");
+    p2.transform(20.0, 5.0);
+    canvas.add(p2);
+
+    canvas.add(Rectangle::new(130.0, 130.0, 20.0, 15.0).fill("green"));
+
+    let mut r = Rectangle::new(40.0, 40.0, 20.0, 15.0).fill("blue");
+    r.rotate(20.0);
+    canvas.add(r);
+
+    let mut r2 = Rectangle::new(130.0, 130.0, 20.0, 15.0).fill("green");
+    r2.transform(20.0, 5.0);
+    canvas.add(r2);
+
+    canvas.add(Square::new(20.0, 170.0, 5.0).stroke("yellow").fill("red"));
+
+    let mut s2 = Square::new(20.0, 170.0, 5.0).stroke("yellow").fill("red");
+    s2.transform(20.0, 5.0);
+    let center = s2.center();
+    assert!(center == Some((40.0, 175.0)));
+    canvas.add(s2);
+    if let Some((x, y)) = center {
+        canvas.add(Point::new(x, y));
+    }
+
+    canvas.add(Ellipse::new(120.0, 30.0, 5.0, 8.0).fill("orange"));
+    canvas.add(Ellipse::new(5.0, 100.0, 20.0, 20.0).fill("red").stroke("white").stroke_width(10.0));
+
+    let mut g = Group::with_id("inkscape-label", "test-id");
+    g.add(Rectangle::new(180.0, 180.0, 15.0, 15.0).stroke("black"));
+    canvas.add(g);
+
+    let mut e2 = Ellipse::new(120.0, 30.0, 5.0, 8.0).fill("orange");
+    e2.transform(20.0, 5.0);
+    e2.scale(2.0);
+    canvas.add(e2);
+
+    canvas.add(Text::new("Hello", 30.0, 80.0));
+
+    // This arc starts in the middle of the square, and its start_coords match where it was built.
+    let (s_x, s_y) = (50.0, 150.0);
+    canvas.add(Square::new(s_x, s_y, 10.0).stroke("purple"));
+    let sa = Arc::starting_at(s_x, s_y, 10.0, 0.0, 75.0);
+    assert!(sa.start_coords() == (s_x, s_y));
+    let (end_x, end_y) = sa.end_coords();
+    canvas.add(sa);
+    // This arc starts where the other one ends.
+    canvas.add(Arc::starting_at(end_x, end_y, 10.0, 0.0, 90.0));
+    // This one mirrors the previous one, because of the rotation by 180°.
+    let mut mirrored = Arc::starting_at(end_x, end_y, 10.0, 0.0, 90.0);
+    mirrored.rotate(180.0);
+    canvas.add(mirrored);
+    let mut a = Arc::starting_at(end_x, end_y, 10.0, 0.0, 90.0);
+    a.rotate(180.0).scale(1.2);
+    canvas.add(a);
+
+    let d = Arc::new(100.0, 85.0, 10.0, 45.0, 210.0);
+    let (d_start, d_end) = (d.start_coords(), d.end_coords());
+    canvas.add(d);
+    canvas.add(Circle::new(d_start.0, d_start.1, 1.0).stroke("red"));
+    canvas.add(Circle::new(d_end.0, d_end.1, 1.0).stroke("blue"));
+
+    match canvas.save(&output) {
+        Ok(()) => {
+            println!("wrote {}", output);
+            ExitCode::SUCCESS
+        }
+        Err(message) => {
+            eprintln!("{}", message);
+            ExitCode::FAILURE
+        }
+    }
+}

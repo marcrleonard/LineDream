@@ -1,0 +1,66 @@
+// Anything that can go on a canvas or in a group.
+
+use crate::{Arc, Ellipse, Group, Path, Text};
+
+#[derive(Clone, Debug)]
+pub enum Shape {
+    Path(Path),
+    Ellipse(Ellipse),
+    Arc(Arc),
+    Text(Text),
+    Group(Group),
+}
+
+impl Shape {
+    /// Appends the shape's SVG elements, one per line.
+    pub fn write_svg(&self, out: &mut String) {
+        match self {
+            Shape::Path(path) => {
+                if let Some(element) = path.to_svg() {
+                    out.push_str(&element);
+                    out.push('\n');
+                }
+            }
+            Shape::Ellipse(ellipse) => {
+                out.push_str(&ellipse.to_svg());
+                out.push('\n');
+            }
+            Shape::Arc(arc) => {
+                out.push_str(&arc.to_svg());
+                out.push('\n');
+            }
+            Shape::Text(text) => text.to_svg(out),
+            Shape::Group(group) => group.write_svg(out),
+        }
+    }
+}
+
+impl From<Path> for Shape {
+    fn from(shape: Path) -> Shape {
+        Shape::Path(shape)
+    }
+}
+
+impl From<Ellipse> for Shape {
+    fn from(shape: Ellipse) -> Shape {
+        Shape::Ellipse(shape)
+    }
+}
+
+impl From<Arc> for Shape {
+    fn from(shape: Arc) -> Shape {
+        Shape::Arc(shape)
+    }
+}
+
+impl From<Text> for Shape {
+    fn from(shape: Text) -> Shape {
+        Shape::Text(shape)
+    }
+}
+
+impl From<Group> for Shape {
+    fn from(shape: Group) -> Shape {
+        Shape::Group(shape)
+    }
+}

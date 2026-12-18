@@ -1,0 +1,23 @@
+// Helpers for circles.
+
+pub struct CircleMath;
+
+impl CircleMath {
+    /// The offset of the point `distance` away at `degrees` (0° is +x, 90° is +y, which is down in SVG).
+    pub fn distance_to_coords(degrees: f64, distance: f64) -> (f64, f64) {
+        let angle = degrees * std::f64::consts::PI / 180.0;
+        (angle.cos() * distance, angle.sin() * distance)
+    }
+
+    /// Rotates the point `p` by `degrees` about `origin`.
+    pub fn rotate(p: (f64, f64), origin: (f64, f64), degrees: f64) -> (f64, f64) {
+        let angle = degrees * std::f64::consts::PI / 180.0;
+        let (s, c) = (angle.sin(), angle.cos());
+        let (dx, dy) = (p.0 - origin.0, p.1 - origin.1);
+        (c * dx - s * dy + origin.0, s * dx + c * dy + origin.1)
+    }
+
+    pub fn degrees_to_radians(degrees: f64) -> f64 {
+        degrees * std::f64::consts::PI / 180.0
+    }
+}

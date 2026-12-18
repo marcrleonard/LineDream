@@ -138,6 +138,13 @@ This needs 0.4.0 or later; earlier releases depend on vpype, which does not run 
 
 ---
 
+## LineDream in Rattle
+
+[`rattle/`](rattle/README.md) is a port of the library to [Rattle](https://github.com/anthropics/rattle),
+Anthropic's verified, Rust-like language. It is written in Rattle's Rust dialect, which Rattle proves memory safe,
+and its golden test draws the same SVG as `tests/test_all.py`. See [`rattle/README.md`](rattle/README.md) for the
+API differences and three ways to build it.
+
 ## Development
 
 LineDream uses [uv](https://docs.astral.sh/uv/).

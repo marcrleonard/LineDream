@@ -1,0 +1,50 @@
+// A group of shapes, written as an Inkscape layer so that an AxiDraw can plot it as its own pass.
+
+use crate::Shape;
+
+#[derive(Clone, Debug)]
+pub struct Group {
+    pub label: String,
+    pub id: String,
+    pub items: Vec<Shape>,
+}
+
+impl Group {
+    /// A layer whose id is its label.
+    pub fn new(label: &str) -> Group {
+        Group { label: String::from(label), id: String::from(label), items: Vec::new() }
+    }
+
+    pub fn with_id(label: &str, id: &str) -> Group {
+        Group { label: String::from(label), id: String::from(id), items: Vec::new() }
+    }
+
+    /// Adds a shape to the group, which then owns it.
+    pub fn add<S: Into<Shape>>(&mut self, item: S) -> &mut Group {
+        self.items.push(item.into());
+        self
+    }
+
+    /// Adds many shapes at once.
+    pub fn extend<S: Into<Shape>, I: IntoIterator<Item = S>>(&mut self, items: I) -> &mut Group {
+        for item in items {
+            self.items.push(item.into());
+        }
+        self
+    }
+
+    pub fn write_svg(&self, out: &mut String) {
+        out.push_str(&format!(
+            "<g id=\"{}\" inkscape:label=\"{}\" inkscape:groupmode=\"layer\">",
+            crate::svg::escape(&self.id),
+            crate::svg::escape(&self.label)
+        ));
+        if !self.items.is_empty() {
+            out.push('\n');
+            for item in &self.items {
+                item.write_svg(out);
+            }
+        }
+        out.push_str("</g>\n");
+    }
+}

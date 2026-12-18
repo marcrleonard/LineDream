@@ -1,0 +1,10 @@
+"""LineDream in Rattle. Rattle has no package registry yet, so point this at a checkout of
+https://github.com/anthropics/rattle: its `rattle/` folder, here or through a symlink."""
+
+module(name = "linedream")
+
+bazel_dep(name = "rattle")
+local_path_override(
+    module_name = "rattle",
+    path = "third_party/rattle",  # A symlink to anthropics/rattle/rattle, which .gitignore leaves out.
+)

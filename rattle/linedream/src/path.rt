@@ -1,0 +1,237 @@
+// Shapes made of vertices: BaseShape's geometry, Line, Rectangle and Square.
+
+use crate::matrix::{self, Vertex};
+use crate::style::{styled, Style};
+
+/// A polyline or polygon. Every vertex shape in the Python package (`Line`, `Rectangle`, `Square` and any
+/// subclass of `BaseShape` that called `add_vertex`) is one of these.
+#[derive(Clone, Debug)]
+pub struct Path {
+    vertices: Vec<Vertex>,
+    pub style: Style,
+    /// Upon rendering, the last vertex connects to the first.
+    pub close_path: bool,
+}
+
+styled!(Path);
+
+impl Path {
+    pub fn new() -> Path {
+        Path { vertices: Vec::new(), style: Style::new(), close_path: false }
+    }
+
+    /// Joins the last vertex to the first when drawn.
+    pub fn closed(mut self, close: bool) -> Path {
+        self.close_path = close;
+        self
+    }
+
+    /// Appends a vertex.
+    pub fn add_vertex(&mut self, x: f64, y: f64) -> &mut Path {
+        self.add_vertex_3d(x, y, 0.0)
+    }
+
+    pub fn add_vertex_3d(&mut self, x: f64, y: f64, z: f64) -> &mut Path {
+        self.vertices.push([x, y, z, 1.0]);
+        self
+    }
+
+    /// The vertices, each as `[x, y, z, 1]`.
+    pub fn vertices(&self) -> &[Vertex] {
+        &self.vertices
+    }
+
+    pub fn len(&self) -> usize {
+        self.vertices.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.vertices.is_empty()
+    }
+
+    pub fn first_vertex(&self) -> Option<(f64, f64)> {
+        match self.vertices.first() {
+            Some(v) => Some((v[0], v[1])),
+            None => None,
+        }
+    }
+
+    fn extreme(&self, axis: usize, larger: bool) -> Option<f64> {
+        let mut best: Option<f64> = None;
+        for v in &self.vertices {
+            best = match best {
+                None => Some(v[axis]),
+                Some(b) => {
+                    let better = if larger { v[axis] > b } else { v[axis] < b };
+                    Some(if better { v[axis] } else { b })
+                }
+            };
+        }
+        best
+    }
+
+    pub fn min_x(&self) -> Option<f64> {
+        self.extreme(0, false)
+    }
+
+    pub fn max_x(&self) -> Option<f64> {
+        self.extreme(0, true)
+    }
+
+    pub fn min_y(&self) -> Option<f64> {
+        self.extreme(1, false)
+    }
+
+    pub fn max_y(&self) -> Option<f64> {
+        self.extreme(1, true)
+    }
+
+    /// The middle of the bounding box, or `None` for a path with no vertices.
+    pub fn center(&self) -> Option<(f64, f64)> {
+        match (self.min_x(), self.max_x(), self.min_y(), self.max_y()) {
+            (Some(min_x), Some(max_x), Some(min_y), Some(max_y)) => {
+                Some(((max_x - min_x) / 2.0 + min_x, (max_y - min_y) / 2.0 + min_y))
+            }
+            _ => None,
+        }
+    }
+
+    fn apply(&mut self, m: &matrix::Matrix) {
+        for v in self.vertices.iter_mut() {
+            *v = matrix::apply(m, v);
+        }
+    }
+
+    /// Moves every vertex by `(x, y)`.
+    pub fn transform(&mut self, x: f64, y: f64) -> &mut Path {
+        self.transform_3d(x, y, 0.0)
+    }
+
+    pub fn transform_3d(&mut self, x: f64, y: f64, z: f64) -> &mut Path {
+        self.apply(&matrix::translation(x, y, z));
+        self
+    }
+
+    /// Rotates by `theta` degrees about the shape's center.
+    pub fn rotate(&mut self, theta: f64) -> &mut Path {
+        self.rotate_about_axis(theta, None, (0.0, 0.0, 1.0))
+    }
+
+    /// Rotates by `theta` degrees about `origin`.
+    pub fn rotate_about(&mut self, theta: f64, origin: (f64, f64)) -> &mut Path {
+        self.rotate_about_axis(theta, Some(origin), (0.0, 0.0, 1.0))
+    }
+
+    pub fn rotate_x(&mut self, theta: f64) -> &mut Path {
+        self.rotate_about_axis(theta, None, (1.0, 0.0, 0.0))
+    }
+
+    pub fn rotate_y(&mut self, theta: f64) -> &mut Path {
+        self.rotate_about_axis(theta, None, (0.0, 1.0, 0.0))
+    }
+
+    pub fn rotate_z(&mut self, theta: f64) -> &mut Path {
+        self.rotate_about_axis(theta, None, (0.0, 0.0, 1.0))
+    }
+
+    /// Rotates by `theta` degrees about `axis`, through `origin` (the shape's center by default). This is
+    /// Python's `BaseShape.rotate`, step for step, so that sketches draw the same.
+    pub fn rotate_about_axis(&mut self, theta: f64, origin: Option<(f64, f64)>, axis: (f64, f64, f64)) -> &mut Path {
+        let (x_c, y_c) = match origin {
+            Some(o) => o,
+            None => match self.center() {
+                Some(c) => c,
+                None => return self,
+            },
+        };
+        self.transform(-x_c, -y_c);
+        let mut m = matrix::rotation(theta, axis);
+        m[0][3] = x_c;
+        m[1][3] = y_c;
+        m[2][3] = 1.0;
+        self.apply(&m);
+        self
+    }
+
+    /// Scales every vertex by `amt`, about (0, 0), as the Python package does.
+    pub fn scale(&mut self, amt: f64) -> &mut Path {
+        self.scale_xy(amt, amt)
+    }
+
+    pub fn scale_xy(&mut self, amt_x: f64, amt_y: f64) -> &mut Path {
+        let mut m = matrix::identity();
+        m[0][0] = amt_x;
+        m[1][1] = amt_y;
+        for v in self.vertices.iter_mut() {
+            *v = matrix::apply_row(v, &m);
+        }
+        self
+    }
+
+    /// The `<path>` element, or nothing for a path with no vertices.
+    pub fn to_svg(&self) -> Option<String> {
+        if self.vertices.is_empty() {
+            return None;
+        }
+        let mut points = Vec::new();
+        for v in &self.vertices {
+            points.push((v[0], v[1]));
+        }
+        Some(format!(
+            "<path d=\"{}\" {} />",
+            crate::svg::polyline(&points, self.close_path),
+            self.style.attributes()
+        ))
+    }
+}
+
+impl Default for Path {
+    fn default() -> Path {
+        Path::new()
+    }
+}
+
+/// A line through two or more vertices.
+pub struct Line;
+
+impl Line {
+    pub fn new(points: &[(f64, f64)]) -> Path {
+        let mut path = Path::new();
+        for &(x, y) in points {
+            path.add_vertex(x, y);
+        }
+        path
+    }
+
+    pub fn new_3d(points: &[(f64, f64, f64)]) -> Path {
+        let mut path = Path::new();
+        for &(x, y, z) in points {
+            path.add_vertex_3d(x, y, z);
+        }
+        path
+    }
+}
+
+/// A closed rectangle about a center, with its corners clockwise from the top left.
+pub struct Rectangle;
+
+impl Rectangle {
+    pub fn new(c_x: f64, c_y: f64, width: f64, height: f64) -> Path {
+        let (w, h) = (width / 2.0, height / 2.0);
+        let mut path = Path::new().closed(true);
+        // This order matters: it adds the vertices clockwise.
+        path.add_vertex(c_x - w, c_y - h);
+        path.add_vertex(c_x + w, c_y - h);
+        path.add_vertex(c_x + w, c_y + h);
+        path.add_vertex(c_x - w, c_y + h);
+        path
+    }
+}
+
+pub struct Square;
+
+impl Square {
+    pub fn new(c_x: f64, c_y: f64, width: f64) -> Path {
+        Rectangle::new(c_x, c_y, width, width)
+    }
+}

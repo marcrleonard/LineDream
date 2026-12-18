@@ -1,0 +1,137 @@
+// Single-stroke Hershey text.
+
+use crate::hershey::{text_block, Align, Font, Stroke};
+use crate::style::{styled, Style};
+
+/// How a block of text is laid out. `Layout::new()` gives the Python defaults: 200 wide, 18 high, left
+/// aligned, single spaced.
+#[derive(Clone, Debug)]
+pub struct Layout {
+    pub width: f64,
+    pub font_size: f64,
+    pub align: Align,
+    pub line_spacing: f64,
+    pub justify: bool,
+}
+
+impl Layout {
+    pub fn new() -> Layout {
+        Layout { width: 200.0, font_size: 18.0, align: Align::Left, line_spacing: 1.0, justify: false }
+    }
+
+    pub fn width(mut self, width: f64) -> Layout {
+        self.width = width;
+        self
+    }
+
+    pub fn font_size(mut self, size: f64) -> Layout {
+        self.font_size = size;
+        self
+    }
+
+    pub fn align(mut self, align: Align) -> Layout {
+        self.align = align;
+        self
+    }
+
+    pub fn line_spacing(mut self, spacing: f64) -> Layout {
+        self.line_spacing = spacing;
+        self
+    }
+
+    pub fn justify(mut self, justify: bool) -> Layout {
+        self.justify = justify;
+        self
+    }
+}
+
+impl Default for Layout {
+    fn default() -> Layout {
+        Layout::new()
+    }
+}
+
+/// A block of text, wrapped to the layout's width, with its top-left corner at (x, y).
+#[derive(Clone, Debug)]
+pub struct Text {
+    pub text: String,
+    strokes: Vec<Stroke>,
+    pub style: Style,
+}
+
+styled!(Text);
+
+impl Text {
+    /// Text in the default font and layout.
+    pub fn new(text: &str, x: f64, y: f64) -> Text {
+        Text::with_layout(text, x, y, &Layout::new())
+    }
+
+    /// Text in the default font, Futura Light.
+    pub fn with_layout(text: &str, x: f64, y: f64, layout: &Layout) -> Text {
+        Text::with_font(text, x, y, layout, &Font::futural())
+    }
+
+    pub fn with_font(text: &str, x: f64, y: f64, layout: &Layout, font: &Font) -> Text {
+        let strokes = text_block(
+            text,
+            layout.width,
+            font,
+            layout.font_size,
+            layout.align,
+            layout.line_spacing,
+            layout.justify,
+        );
+        let mut t = Text { text: String::from(text), strokes, style: Style::new() };
+        t.transform(x, y);
+        t
+    }
+
+    /// The pen strokes.
+    pub fn strokes(&self) -> &[Stroke] {
+        &self.strokes
+    }
+
+    pub fn transform(&mut self, x: f64, y: f64) -> &mut Text {
+        for stroke in self.strokes.iter_mut() {
+            for point in stroke.iter_mut() {
+                *point = (point.0 + x, point.1 + y);
+            }
+        }
+        self
+    }
+
+    /// Rotates every stroke by `theta` degrees about `origin`.
+    pub fn rotate_about(&mut self, theta: f64, origin: (f64, f64)) -> &mut Text {
+        for stroke in self.strokes.iter_mut() {
+            for point in stroke.iter_mut() {
+                *point = crate::CircleMath::rotate(*point, origin, theta);
+            }
+        }
+        self
+    }
+
+    /// Scales every stroke by `amt` about (0, 0), as `Path::scale` does.
+    pub fn scale(&mut self, amt: f64) -> &mut Text {
+        for stroke in self.strokes.iter_mut() {
+            for point in stroke.iter_mut() {
+                *point = (point.0 * amt, point.1 * amt);
+            }
+        }
+        self
+    }
+
+    /// One `<path>` per stroke, skipping strokes of a single point, as the Python canvas did.
+    pub fn to_svg(&self, out: &mut String) {
+        for stroke in &self.strokes {
+            if stroke.len() <= 1 {
+                continue;
+            }
+            out.push_str(&format!(
+                "<path d=\"{}\" {} />\n",
+                crate::svg::polyline(stroke, false),
+                self.style.attributes()
+            ));
+        }
+    }
+}

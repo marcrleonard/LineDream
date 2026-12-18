@@ -1,0 +1,69 @@
+// The canvas: its size and background, the shapes on it, and the SVG it writes.
+
+use crate::Shape;
+
+#[derive(Clone, Debug)]
+pub struct Canvas {
+    pub width: f64,
+    pub height: f64,
+    /// A unit for the width and height, such as "mm" or "in", so a plotter draws at a real size.
+    pub units: Option<String>,
+    pub background_color: Option<String>,
+    pub shapes: Vec<Shape>,
+}
+
+impl Canvas {
+    pub fn new(width: f64, height: f64) -> Canvas {
+        Canvas { width, height, units: None, background_color: None, shapes: Vec::new() }
+    }
+
+    /// Adds a shape on top of those already drawn.
+    pub fn add<S: Into<Shape>>(&mut self, shape: S) -> &mut Canvas {
+        self.shapes.push(shape.into());
+        self
+    }
+
+    /// Removes every shape, as Python's `Canvas.flush()`.
+    pub fn flush(&mut self) {
+        self.shapes.clear();
+    }
+
+    /// The whole drawing as an SVG document, in the layout that drawsvg writes.
+    pub fn to_svg(&self) -> String {
+        let n = |v: f64| crate::svg::num(v);
+        let (width, height) = match &self.units {
+            Some(units) => (format!("{}{}", n(self.width), units), format!("{}{}", n(self.height), units)),
+            None => (n(self.width), n(self.height)),
+        };
+        let style = match &self.background_color {
+            Some(color) => format!(" style=\"background-color:{}\"", crate::svg::escape(color)),
+            None => String::new(),
+        };
+
+        let mut out = String::new();
+        out.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+        out.push_str("<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"\n");
+        out.push_str(&format!(
+            "     width=\"{}\" height=\"{}\" viewBox=\"0 0 {} {}\"{} xmlns:inkscape=\"http://www.inkscape.org/namespaces/inkscape\">\n",
+            crate::svg::escape(&width),
+            crate::svg::escape(&height),
+            n(self.width),
+            n(self.height),
+            style
+        ));
+        out.push_str("<defs>\n</defs>\n");
+        for shape in &self.shapes {
+            shape.write_svg(&mut out);
+        }
+        out.push_str("</svg>\n");
+        out
+    }
+
+    /// Writes the drawing to `path`.
+    pub fn save(&self, path: &str) -> Result<(), String> {
+        match std::fs::write(path, self.to_svg()) {
+            Ok(()) => Ok(()),
+            Err(_) => Err(format!("could not write {}", path)),
+        }
+    }
+}

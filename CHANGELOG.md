@@ -11,6 +11,8 @@
 - `LineDream.__version__` now matches the package version (it was stuck at 0.3.14).
 
 ### Added
+- `rattle/`: a port of the library to Rattle, in its Rust dialect, with the golden test, the quickstart and
+  `example.py` as example programs. See `rattle/README.md`.
 - Runs in the browser: `micropip.install("linedream")` works under Pyodide, and there is a live playground at
   https://linedream.marcrleonard.com/playground/.
 - Terrain, a second browser app at https://linedream.marcrleonard.com/terrain/: real elevation data (AWS Terrarium

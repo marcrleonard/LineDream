@@ -1,0 +1,44 @@
+// The README's quickstart sketch.
+
+#![dialect(Rust)]
+
+use linedream::*;
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    let mut canvas = Canvas::new(600.0, 400.0);
+    canvas.background_color = Some(String::from("#F4EEE1"));
+
+    // Concentric rings in their own (Inkscape/AxiDraw) layer.
+    let mut rings = Group::new("rings");
+    let mut r = 10;
+    while r < 180 {
+        rings.add(Circle::new(300.0, 200.0, r as f64).stroke("#1C1B18"));
+        r += 10;
+    }
+    canvas.add(rings);
+
+    // One continuous sine stroke, rotated about its center.
+    let mut points = Vec::new();
+    for x in 40..561 {
+        let x = x as f64;
+        points.push((x, 200.0 + 40.0 * (x / 25.0).sin()));
+    }
+    let mut wave = Line::new(&points).stroke("#C2410C");
+    wave.rotate(-15.0);
+    canvas.add(wave);
+
+    canvas.add(Text::with_layout("LineDream", 24.0, 360.0, &Layout::new().font_size(28.0)).stroke("#1C1B18"));
+
+    let output = std::env::args().nth(1).unwrap_or(String::from("hello.svg"));
+    match canvas.save(&output) {
+        Ok(()) => {
+            println!("wrote {}", output);
+            ExitCode::SUCCESS
+        }
+        Err(message) => {
+            eprintln!("{}", message);
+            ExitCode::FAILURE
+        }
+    }
+}

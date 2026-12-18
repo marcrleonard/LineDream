@@ -1,0 +1,244 @@
+// Hershey font text layout, ported from LineDream/primitives/hershey_text.py (itself vendored from vpype,
+// which adapted it from fogleman/axi; both MIT, see LineDream/fonts/LICENSE).
+//
+// A stroke is one pen-down polyline. Python kept strokes as complex numpy arrays; here each is a Vec of
+// (x, y) pairs.
+
+use crate::json;
+
+pub type Stroke = Vec<(f64, f64)>;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Align {
+    Left,
+    Right,
+    Center,
+}
+
+#[derive(Clone, Debug)]
+struct Glyph {
+    left: f64,
+    right: f64,
+    strokes: Vec<Stroke>,
+}
+
+/// A Hershey font: 96 glyphs for the printable ASCII characters, starting at the space.
+#[derive(Clone, Debug)]
+pub struct Font {
+    glyphs: Vec<Glyph>,
+    max_height: f64,
+}
+
+impl Font {
+    /// The default font, Futura Light, which is built into the crate.
+    pub fn futural() -> Font {
+        match Font::from_json(crate::futural::FUTURAL) {
+            Ok(font) => font,
+            Err(message) => panic!("the built-in font is broken: {}", message),
+        }
+    }
+
+    /// Reads one of the fonts in `LineDream/fonts`, such as `scripts.json`.
+    pub fn load(path: &str) -> Result<Font, String> {
+        match std::fs::read_to_string(path) {
+            Ok(text) => Font::from_json(&text),
+            Err(_) => Err(format!("font '{}' could not be read", path)),
+        }
+    }
+
+    /// Parses a font from its JSON: a list of `[left, right, [[x0, y0, x1, y1, ...], ...]]`.
+    pub fn from_json(text: &str) -> Result<Font, String> {
+        let root = json::parse(text)?;
+        let mut glyphs = Vec::new();
+        let (mut low, mut high) = (f64::INFINITY, f64::NEG_INFINITY);
+        for entry in root.as_list()? {
+            let fields = entry.as_list()?;
+            if fields.len() != 3 {
+                return Err(String::from("a glyph needs [left, right, strokes]"));
+            }
+            let mut strokes = Vec::new();
+            for line in fields[2].as_list()? {
+                let numbers = line.as_list()?;
+                if numbers.len() <= 2 {
+                    continue;
+                }
+                let mut stroke = Vec::new();
+                let mut i = 0;
+                while i + 1 < numbers.len() {
+                    let (x, y) = (numbers[i].as_number()?, numbers[i + 1].as_number()?);
+                    low = low.min(y);
+                    high = high.max(y);
+                    stroke.push((x, y));
+                    i += 2;
+                }
+                strokes.push(stroke);
+            }
+            glyphs.push(Glyph { left: fields[0].as_number()?, right: fields[1].as_number()?, strokes });
+        }
+        if glyphs.len() < 96 || high < low {
+            return Err(String::from("a font needs 96 glyphs and at least one stroke"));
+        }
+        Ok(Font { glyphs, max_height: high - low })
+    }
+
+    /// The height of the tallest glyph, from its lowest point to its highest, in font units.
+    pub fn max_height(&self) -> f64 {
+        self.max_height
+    }
+}
+
+fn right_edge(strokes: &[Stroke]) -> f64 {
+    let mut edge = f64::NEG_INFINITY;
+    for stroke in strokes {
+        for &(x, _) in stroke {
+            edge = edge.max(x);
+        }
+    }
+    if strokes.is_empty() {
+        0.0
+    } else {
+        edge
+    }
+}
+
+fn shifted(stroke: &Stroke, dx: f64, dy: f64) -> Stroke {
+    let mut out = Vec::with_capacity(stroke.len());
+    for &(x, y) in stroke {
+        out.push((x + dx, y + dy));
+    }
+    out
+}
+
+fn text_line(text: &str, font: &Font, spacing: f64, extra: f64) -> Vec<Stroke> {
+    let mut result = Vec::new();
+    let mut x = 0.0;
+    for c in text.chars() {
+        let code = c as u32;
+        if code < 32 || code >= 128 {
+            x += spacing;
+            continue;
+        }
+        let index = (code - 32) as usize;
+        let glyph = &font.glyphs[index];
+        for stroke in &glyph.strokes {
+            result.push(shifted(stroke, x - glyph.left, 0.0));
+        }
+        x += glyph.right - glyph.left + spacing;
+        if index == 0 {
+            x += extra;
+        }
+    }
+    result
+}
+
+/// Splits text into runs of spaces and runs of other characters, as `itertools.groupby(line, isspace)`.
+fn runs(line: &str) -> Vec<String> {
+    let mut fields: Vec<String> = Vec::new();
+    let mut current = String::new();
+    let mut current_is_space = false;
+    for c in line.chars() {
+        let is_space = c.is_whitespace();
+        if !current.is_empty() && is_space != current_is_space {
+            fields.push(current);
+            current = String::new();
+        }
+        current_is_space = is_space;
+        current.push(c);
+    }
+    if !current.is_empty() {
+        fields.push(current);
+    }
+    fields
+}
+
+fn word_wrap(paragraph: &str, width: f64, font: &Font) -> Vec<String> {
+    let measure = |t: &str| right_edge(&text_line(t, font, 0.0, 0.0));
+    let mut result = Vec::new();
+    for line in paragraph.split('\n') {
+        if line.is_empty() {
+            result.push(String::from("\n"));
+            continue;
+        }
+        let mut fields = runs(line);
+        if fields.len() % 2 == 1 {
+            fields.push(String::new());
+        }
+        let mut x = String::new();
+        let mut i = 0;
+        while i + 1 < fields.len() {
+            let (a, b) = (&fields[i], &fields[i + 1]);
+            let candidate = format!("{}{}", x, a);
+            if measure(&candidate) > width {
+                if x.is_empty() {
+                    // A single word wider than the block.
+                    result.push(a.clone());
+                    i += 2;
+                    continue;
+                }
+                result.push(x);
+                x = format!("{}{}", a, b);
+            } else {
+                x.push_str(a);
+                x.push_str(b);
+            }
+            i += 2;
+        }
+        if !x.is_empty() {
+            x.push('\n');
+            result.push(x);
+        }
+    }
+    result
+}
+
+fn justify_text(text: &str, font: &Font, width: f64) -> Vec<Stroke> {
+    let text = text.trim();
+    let strokes = text_line(text, font, 0.0, 0.0);
+    let w = right_edge(&strokes);
+    let spaces = text.matches(' ').count();
+    if spaces == 0 || w >= width {
+        return strokes;
+    }
+    text_line(text, font, 0.0, (width - w) / spaces as f64)
+}
+
+/// Lays out `paragraph` wrapped to `width`, starting at (0, 0) and extending right and down.
+pub fn text_block(
+    paragraph: &str,
+    width: f64,
+    font: &Font,
+    size: f64,
+    align: Align,
+    line_spacing: f64,
+    justify: bool,
+) -> Vec<Stroke> {
+    let scale = size / font.max_height;
+    let width = width / scale;
+
+    let mut result = Vec::new();
+    let mut y = 0.0;
+    for row in word_wrap(paragraph, width, font) {
+        let strokes = if justify && !row.ends_with('\n') {
+            justify_text(&row, font, width)
+        } else {
+            text_line(&row, font, 0.0, 0.0)
+        };
+        let w = right_edge(&strokes);
+        let x = match align {
+            Align::Left => 0.0,
+            Align::Right => width - w,
+            Align::Center => width / 2.0 - w / 2.0,
+        };
+        for stroke in &strokes {
+            result.push(shifted(stroke, x, y));
+        }
+        y += line_spacing * font.max_height;
+    }
+
+    for stroke in result.iter_mut() {
+        for point in stroke.iter_mut() {
+            *point = (point.0 * scale, point.1 * scale);
+        }
+    }
+    result
+}

@@ -1,0 +1,75 @@
+// Ellipse, Circle and Point.
+
+use crate::style::{styled, Style};
+
+#[derive(Clone, Debug)]
+pub struct Ellipse {
+    pub x: f64,
+    pub y: f64,
+    pub radius_x: f64,
+    pub radius_y: f64,
+    pub style: Style,
+}
+
+styled!(Ellipse);
+
+impl Ellipse {
+    pub fn new(x: f64, y: f64, radius_x: f64, radius_y: f64) -> Ellipse {
+        Ellipse { x, y, radius_x, radius_y, style: Style::new() }
+    }
+
+    pub fn transform(&mut self, x: f64, y: f64) -> &mut Ellipse {
+        self.x += x;
+        self.y += y;
+        self
+    }
+
+    /// Scales both radii by `amt`; the center stays put.
+    pub fn scale(&mut self, amt: f64) -> &mut Ellipse {
+        self.scale_xy(amt, amt)
+    }
+
+    pub fn scale_xy(&mut self, amt_x: f64, amt_y: f64) -> &mut Ellipse {
+        self.radius_x *= amt_x;
+        self.radius_y *= amt_y;
+        self
+    }
+
+    /// Rotates the center by `theta` degrees about `origin`. An ellipse has no orientation of its own here,
+    /// as in the Python package, so a rotation about its own center changes nothing.
+    pub fn rotate_about(&mut self, theta: f64, origin: (f64, f64)) -> &mut Ellipse {
+        let (x, y) = crate::CircleMath::rotate((self.x, self.y), origin, theta);
+        self.x = x;
+        self.y = y;
+        self
+    }
+
+    pub fn to_svg(&self) -> String {
+        format!(
+            "<ellipse cx=\"{}\" cy=\"{}\" rx=\"{}\" ry=\"{}\" {} />",
+            crate::svg::num(self.x),
+            crate::svg::num(self.y),
+            crate::svg::num(self.radius_x),
+            crate::svg::num(self.radius_y),
+            self.style.attributes()
+        )
+    }
+}
+
+/// A circle is an ellipse with equal radii.
+pub struct Circle;
+
+impl Circle {
+    pub fn new(x: f64, y: f64, radius: f64) -> Ellipse {
+        Ellipse::new(x, y, radius, radius)
+    }
+}
+
+/// A point is a circle of radius 0.5, the width of a pen line.
+pub struct Point;
+
+impl Point {
+    pub fn new(x: f64, y: f64) -> Ellipse {
+        Ellipse::new(x, y, 0.5, 0.5)
+    }
+}

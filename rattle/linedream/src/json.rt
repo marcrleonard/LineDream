@@ -1,0 +1,100 @@
+// Just enough JSON to read a Hershey font: nested arrays of numbers.
+
+#[derive(Clone, Debug)]
+pub enum Value {
+    Number(f64),
+    List(Vec<Value>),
+}
+
+impl Value {
+    pub fn as_number(&self) -> Result<f64, String> {
+        match self {
+            Value::Number(n) => Ok(*n),
+            Value::List(_) => Err(String::from("expected a number, found a list")),
+        }
+    }
+
+    pub fn as_list(&self) -> Result<&Vec<Value>, String> {
+        match self {
+            Value::List(items) => Ok(items),
+            Value::Number(_) => Err(String::from("expected a list, found a number")),
+        }
+    }
+}
+
+struct Reader<'a> {
+    bytes: &'a [u8],
+    at: usize,
+}
+
+impl<'a> Reader<'a> {
+    fn skip_space(&mut self) {
+        while self.at < self.bytes.len() && (self.bytes[self.at] as char).is_ascii_whitespace() {
+            self.at += 1;
+        }
+    }
+
+    fn peek(&mut self) -> Option<u8> {
+        self.skip_space();
+        if self.at < self.bytes.len() {
+            Some(self.bytes[self.at])
+        } else {
+            None
+        }
+    }
+
+    fn value(&mut self) -> Result<Value, String> {
+        match self.peek() {
+            Some(b'[') => {
+                self.at += 1;
+                let mut items = Vec::new();
+                if self.peek() == Some(b']') {
+                    self.at += 1;
+                    return Ok(Value::List(items));
+                }
+                loop {
+                    items.push(self.value()?);
+                    match self.peek() {
+                        Some(b',') => self.at += 1,
+                        Some(b']') => {
+                            self.at += 1;
+                            return Ok(Value::List(items));
+                        }
+                        _ => return Err(format!("expected ',' or ']' at byte {}", self.at)),
+                    }
+                }
+            }
+            Some(_) => self.number(),
+            None => Err(String::from("unexpected end of input")),
+        }
+    }
+
+    fn number(&mut self) -> Result<Value, String> {
+        let start = self.at;
+        while self.at < self.bytes.len() {
+            let c = self.bytes[self.at];
+            if c == b'-' || c == b'+' || c == b'.' || c == b'e' || c == b'E' || c.is_ascii_digit() {
+                self.at += 1;
+            } else {
+                break;
+            }
+        }
+        let text = match std::str::from_utf8(&self.bytes[start..self.at]) {
+            Ok(t) => t,
+            Err(_) => return Err(format!("bad number at byte {}", start)),
+        };
+        match text.parse::<f64>() {
+            Ok(n) => Ok(Value::Number(n)),
+            Err(_) => Err(format!("bad number '{}' at byte {}", text, start)),
+        }
+    }
+}
+
+pub fn parse(text: &str) -> Result<Value, String> {
+    let mut reader = Reader { bytes: text.as_bytes(), at: 0 };
+    let value = reader.value()?;
+    match reader.peek() {
+        None => Ok(value),
+        Some(_) => Err(format!("trailing text at byte {}", reader.at)),
+    }
+}

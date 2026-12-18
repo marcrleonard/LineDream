@@ -1,0 +1,57 @@
+// LineDream, rewritten in Rattle.
+//
+// Generative art for pen plotters: object-oriented shapes that render to clean, layered SVG, with groups
+// written as Inkscape layers so a sketch goes straight to an AxiDraw.
+//
+// This crate is in Rattle's Rust dialect (`#![dialect(Rust)]` below), so Rattle proves it memory safe without
+// contracts or handwritten proofs. It mirrors the Python package module by module:
+//
+// | Python                     | Rattle                 |
+// |----------------------------|------------------------|
+// | `environment/Canvas.py`    | `canvas.rs`            |
+// | `primitives/BaseShape.py`  | `path.rs`, `style.rs`  |
+// | `primitives/Line.py`       | `path.rs` (`Line`)     |
+// | `primitives/Rectangle.py`  | `path.rs` (`Rectangle`, `Square`) |
+// | `primitives/Ellipse.py`    | `ellipse.rs`, `arc.rs` |
+// | `primitives/Group.py`      | `group.rs`             |
+// | `primitives/Text.py`       | `text.rs`              |
+// | `primitives/hershey_text.py` | `hershey.rs`         |
+// | `helpers/CircleMath.py`    | `circle_math.rs`       |
+//
+// The one design change: Python keeps a global draw queue that every shape joins when it is built. Rattle
+// has no `static mut`, and an explicit owner reads better anyway, so here a sketch builds shapes and hands
+// them to a `Canvas` with `canvas.add(..)`. A `Group` takes ownership of the shapes added to it, which is
+// what Python's `Group.add_item` did by removing them from the queue.
+
+#![dialect(Rust)]
+
+mod arc;
+mod canvas;
+mod circle_math;
+mod ellipse;
+mod futural;
+mod group;
+mod hershey;
+mod json;
+mod matrix;
+mod path;
+mod rand;
+mod shape;
+mod style;
+mod svg;
+mod text;
+
+pub use arc::Arc;
+pub use canvas::Canvas;
+pub use circle_math::CircleMath;
+pub use ellipse::{Circle, Ellipse, Point};
+pub use group::Group;
+pub use hershey::{text_block, Align, Font, Stroke};
+pub use path::{Line, Path, Rectangle, Square};
+pub use rand::Rng;
+pub use shape::Shape;
+pub use style::Style;
+pub use text::{Layout, Text};
+
+/// The version of the Python package that this port follows.
+pub const VERSION: &str = "0.4.0";

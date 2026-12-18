@@ -1,0 +1,61 @@
+// example.py, the sunburst in the repository's root. Python's `random` is replaced by linedream::Rng, so
+// the picture has the same structure but different random lengths.
+
+#![dialect(Rust)]
+
+use linedream::*;
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    let mut rng = Rng::new(10);
+
+    let mut canvas = Canvas::new(900.0, 500.0);
+    canvas.background_color = Some(String::from("beige"));
+    canvas.units = Some(String::from("mm"));
+
+    for _ in 0..100 {
+        let x = rng.randint(0, 900) as f64;
+        let y = rng.randint(0, 400) as f64;
+        canvas.add(Point::new(x, y).stroke("black"));
+    }
+
+    let circ_rad = 150.0;
+    let (c_x, c_y) = (canvas.width / 2.0, canvas.height);
+    canvas.add(Circle::new(c_x, c_y, circ_rad));
+
+    let base_spacing = 2.0;
+    let mut i = 0;
+    while i < 360 {
+        let angle = i as f64;
+        let mut d = circ_rad;
+        for ss in 1..6 {
+            let (dx, dy) = CircleMath::distance_to_coords(angle, d);
+            let (start_x, start_y) = (c_x + dx, c_y + dy);
+
+            let dist = rng.randint(4, 12 * ss * 2) as f64;
+            let (ex, ey) = CircleMath::distance_to_coords(angle, dist);
+            let (end_x, end_y) = (start_x + ex, start_y + ey);
+
+            canvas.add(Line::new(&[(start_x, start_y), (end_x, end_y)]));
+            canvas.add(Circle::new(end_x, end_y, 2.0).fill("beige"));
+
+            d += dist + base_spacing * ss as f64;
+        }
+        i += 2;
+    }
+
+    let layout = Layout::new().width(canvas.width).align(Align::Center).font_size(32.0);
+    canvas.add(Text::with_layout("LineDream", 0.0, canvas.height - 50.0, &layout).stroke("black"));
+
+    let output = std::env::args().nth(1).unwrap_or(String::from("example.svg"));
+    match canvas.save(&output) {
+        Ok(()) => {
+            println!("wrote {}", output);
+            ExitCode::SUCCESS
+        }
+        Err(message) => {
+            eprintln!("{}", message);
+            ExitCode::FAILURE
+        }
+    }
+}

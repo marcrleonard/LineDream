@@ -1,0 +1,46 @@
+// Text helpers for writing SVG.
+
+/// A number as SVG text: the fewest digits that read back as the same float, as Python's `repr` gives,
+/// but with no `.0` on whole numbers and never `-0`.
+pub fn num(value: f64) -> String {
+    if value == 0.0 {
+        return String::from("0");
+    }
+    format!("{}", value)
+}
+
+/// Escapes text for a double-quoted attribute or for character data.
+pub fn escape(text: &str) -> String {
+    let mut out = String::new();
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// Path data for an open or closed polyline, as drawsvg's `Lines` writes it: `M x,y L x,y ... Z`.
+pub fn polyline(points: &[(f64, f64)], close: bool) -> String {
+    let mut d = String::new();
+    let mut first = true;
+    for &(x, y) in points {
+        if first {
+            d.push('M');
+            first = false;
+        } else {
+            d.push_str(" L");
+        }
+        d.push_str(&num(x));
+        d.push(',');
+        d.push_str(&num(y));
+    }
+    if close {
+        d.push_str(" Z");
+    }
+    d
+}

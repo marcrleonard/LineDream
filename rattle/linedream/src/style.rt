@@ -1,0 +1,72 @@
+// The stroke and fill that every shape carries (BaseShape's properties in the Python package).
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Style {
+    pub fill_color: String,
+    pub stroke_color: String,
+    pub stroke_width: f64,
+    pub fill_opacity: f64,
+}
+
+impl Style {
+    pub fn new() -> Style {
+        Style {
+            fill_color: String::from("none"),
+            stroke_color: String::from("black"),
+            stroke_width: 1.0,
+            fill_opacity: 1.0,
+        }
+    }
+
+    /// The SVG presentation attributes, in the order drawsvg writes them.
+    pub fn attributes(&self) -> String {
+        format!(
+            "fill=\"{}\" stroke=\"{}\" stroke-width=\"{}\" fill-opacity=\"{}\"",
+            crate::svg::escape(&self.fill_color),
+            crate::svg::escape(&self.stroke_color),
+            crate::svg::num(self.stroke_width),
+            crate::svg::num(self.fill_opacity)
+        )
+    }
+}
+
+impl Default for Style {
+    fn default() -> Style {
+        Style::new()
+    }
+}
+
+/// Adds by-value style setters to a shape with a `style` field, so a sketch can write
+/// `Circle::new(10.0, 10.0, 5.0).stroke("red").fill("beige")`, as Python's keyword arguments did.
+macro_rules! styled {
+    ($shape:ty) => {
+        impl $shape {
+            pub fn stroke(mut self, color: &str) -> Self {
+                self.style.stroke_color = String::from(color);
+                self
+            }
+
+            pub fn fill(mut self, color: &str) -> Self {
+                self.style.fill_color = String::from(color);
+                self
+            }
+
+            pub fn stroke_width(mut self, width: f64) -> Self {
+                self.style.stroke_width = width;
+                self
+            }
+
+            pub fn fill_opacity(mut self, opacity: f64) -> Self {
+                self.style.fill_opacity = opacity;
+                self
+            }
+
+            pub fn with_style(mut self, style: Style) -> Self {
+                self.style = style;
+                self
+            }
+        }
+    };
+}
+
+pub(crate) use styled;

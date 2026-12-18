@@ -1,0 +1,8 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+# The Rust dialect proves the crate memory safe with no contracts. `proved = False` would skip that.
+rattle_library(
+    name = "linedream",
+    visibility = ["//visibility:public"],
+    deps = ["@rattle//library/std"],
+)

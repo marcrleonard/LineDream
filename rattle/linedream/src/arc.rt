@@ -1,0 +1,79 @@
+// A circular arc, drawn clockwise from `start_angle` to `end_angle` (degrees, y down).
+
+use crate::circle_math::CircleMath;
+use crate::style::{styled, Style};
+use crate::svg::num as n;
+
+#[derive(Clone, Debug)]
+pub struct Arc {
+    pub x: f64,
+    pub y: f64,
+    pub radius: f64,
+    pub start_angle: f64,
+    pub end_angle: f64,
+    pub style: Style,
+}
+
+styled!(Arc);
+
+impl Arc {
+    /// An arc about the center `(x, y)`.
+    pub fn new(x: f64, y: f64, radius: f64, start_angle: f64, end_angle: f64) -> Arc {
+        Arc { x, y, radius, start_angle, end_angle, style: Style::new() }
+    }
+
+    /// An arc that starts at `(x, y)`: the center is placed so that the 0° point is there.
+    /// This is Python's `Arc(..., x_y_start_coords=True)`.
+    pub fn starting_at(x: f64, y: f64, radius: f64, start_angle: f64, end_angle: f64) -> Arc {
+        let (d_x, d_y) = CircleMath::distance_to_coords(start_angle, radius);
+        Arc::new(x - d_x, y - d_y, radius, start_angle, end_angle)
+    }
+
+    pub fn start_coords(&self) -> (f64, f64) {
+        let (d_x, d_y) = CircleMath::distance_to_coords(self.start_angle, self.radius);
+        (self.x + d_x, self.y + d_y)
+    }
+
+    pub fn end_coords(&self) -> (f64, f64) {
+        let (d_x, d_y) = CircleMath::distance_to_coords(self.end_angle, self.radius);
+        (self.x + d_x, self.y + d_y)
+    }
+
+    pub fn transform(&mut self, x: f64, y: f64) -> &mut Arc {
+        self.x += x;
+        self.y += y;
+        self
+    }
+
+    /// Turns the arc by `theta` degrees about its center.
+    pub fn rotate(&mut self, theta: f64) -> &mut Arc {
+        self.start_angle += theta;
+        self.end_angle += theta;
+        self
+    }
+
+    pub fn scale(&mut self, amt: f64) -> &mut Arc {
+        self.radius *= amt;
+        self
+    }
+
+    /// The `<path>` element, as drawsvg's `Arc(..., cw=True)` writes it.
+    pub fn to_svg(&self) -> String {
+        let cw = true;
+        let large_arc = ((self.end_angle - self.start_angle).rem_euclid(360.0) <= 180.0) != cw;
+        let (sx, sy) = self.start_coords();
+        let (ex, ey) = self.end_coords();
+        format!(
+            "<path d=\"M{},{} A{},{},0,{},{},{},{}\" {} />",
+            n(sx),
+            n(sy),
+            n(self.radius),
+            n(self.radius),
+            large_arc as u8,
+            cw as u8,
+            n(ex),
+            n(ey),
+            self.style.attributes()
+        )
+    }
+}
