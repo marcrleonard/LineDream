@@ -14,8 +14,8 @@ fn main() -> ExitCode {
     canvas.units = Some(String::from("mm"));
 
     for _ in 0..100 {
-        let x = rng.randint(0, 900) as f64;
-        let y = rng.randint(0, 400) as f64;
+        let x = to_f64(rng.randint(0, 900));
+        let y = to_f64(rng.randint(0, 400));
         canvas.add(Point::new(x, y).stroke("black"));
     }
 
@@ -26,20 +26,20 @@ fn main() -> ExitCode {
     let base_spacing = 2.0;
     let mut i = 0;
     while i < 360 {
-        let angle = i as f64;
+        let angle = to_f64(i);
         let mut d = circ_rad;
         for ss in 1..6 {
             let (dx, dy) = CircleMath::distance_to_coords(angle, d);
             let (start_x, start_y) = (c_x + dx, c_y + dy);
 
-            let dist = rng.randint(4, 12 * ss * 2) as f64;
+            let dist = to_f64(rng.randint(4, 12 * ss * 2));
             let (ex, ey) = CircleMath::distance_to_coords(angle, dist);
             let (end_x, end_y) = (start_x + ex, start_y + ey);
 
             canvas.add(Line::new(&[(start_x, start_y), (end_x, end_y)]));
             canvas.add(Circle::new(end_x, end_y, 2.0).fill("beige"));
 
-            d += dist + base_spacing * ss as f64;
+            d += dist + base_spacing * to_f64(ss);
         }
         i += 2;
     }

@@ -60,7 +60,7 @@ impl Arc {
     /// The `<path>` element, as drawsvg's `Arc(..., cw=True)` writes it.
     pub fn to_svg(&self) -> String {
         let cw = true;
-        let large_arc = ((self.end_angle - self.start_angle).rem_euclid(360.0) <= 180.0) != cw;
+        let large_arc = (crate::trig::modulo(self.end_angle - self.start_angle, 360.0) <= 180.0) != cw;
         let (sx, sy) = self.start_coords();
         let (ex, ey) = self.end_coords();
         format!(

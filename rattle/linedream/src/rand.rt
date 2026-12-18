@@ -21,7 +21,8 @@ impl Rng {
 
     /// A float in [0, 1).
     pub fn random(&mut self) -> f64 {
-        (self.next_u64() >> 11) as f64 / (1u64 << 53) as f64
+        // Without a cast, which stage 0 can't compile.
+        crate::to_f64((self.next_u64() >> 11) as i64) / 9007199254740992.0
     }
 
     /// A float in [low, high).

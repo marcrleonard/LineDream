@@ -195,11 +195,17 @@ fn justify_text(text: &str, font: &Font, width: f64) -> Vec<Stroke> {
     let text = text.trim();
     let strokes = text_line(text, font, 0.0, 0.0);
     let w = right_edge(&strokes);
-    let spaces = text.matches(' ').count();
-    if spaces == 0 || w >= width {
+    // Counted as a float, since stage 0 can't compile a cast from usize.
+    let mut spaces = 0.0;
+    for c in text.chars() {
+        if c == ' ' {
+            spaces += 1.0;
+        }
+    }
+    if spaces == 0.0 || w >= width {
         return strokes;
     }
-    text_line(text, font, 0.0, (width - w) / spaces as f64)
+    text_line(text, font, 0.0, (width - w) / spaces)
 }
 
 /// Lays out `paragraph` wrapped to `width`, starting at (0, 0) and extending right and down.

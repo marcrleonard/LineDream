@@ -69,24 +69,65 @@ impl<'a> Reader<'a> {
         }
     }
 
+    /// An optional sign, digits, and an optional fraction. This avoids `str::parse::<f64>`, whose exact path
+    /// stage 0 can't compile; a Hershey font has only small integers, which this reads exactly.
     fn number(&mut self) -> Result<Value, String> {
         let start = self.at;
-        while self.at < self.bytes.len() {
-            let c = self.bytes[self.at];
-            if c == b'-' || c == b'+' || c == b'.' || c == b'e' || c == b'E' || c.is_ascii_digit() {
-                self.at += 1;
-            } else {
-                break;
+        let negative = self.sign();
+        let (whole, whole_digits) = self.digits();
+        let (mut fraction, mut fraction_digits) = (0, 0);
+        if self.at < self.bytes.len() && self.bytes[self.at] == b'.' {
+            self.at += 1;
+            let (f, n) = self.digits();
+            fraction = f;
+            fraction_digits = n;
+        }
+        if whole_digits + fraction_digits == 0 || whole_digits > 15 || fraction_digits > 15 || self.exponent_follows() {
+            return Err(format!("unsupported number at byte {}", start));
+        }
+        Ok(Value::Number(to_float(negative, whole, fraction, fraction_digits)))
+    }
+
+    fn sign(&mut self) -> bool {
+        if self.at < self.bytes.len() && (self.bytes[self.at] == b'-' || self.bytes[self.at] == b'+') {
+            self.at += 1;
+            return self.bytes[self.at - 1] == b'-';
+        }
+        false
+    }
+
+    /// The value of a run of digits, and how many there were.
+    fn digits(&mut self) -> (i64, i64) {
+        let (mut value, mut count) = (0, 0);
+        while self.at < self.bytes.len() && self.bytes[self.at].is_ascii_digit() {
+            if count < 18 {
+                value = value * 10 + digit(self.bytes[self.at]);
             }
+            count += 1;
+            self.at += 1;
         }
-        let text = match std::str::from_utf8(&self.bytes[start..self.at]) {
-            Ok(t) => t,
-            Err(_) => return Err(format!("bad number at byte {}", start)),
-        };
-        match text.parse::<f64>() {
-            Ok(n) => Ok(Value::Number(n)),
-            Err(_) => Err(format!("bad number '{}' at byte {}", text, start)),
-        }
+        (value, count)
+    }
+
+    fn exponent_follows(&self) -> bool {
+        self.at < self.bytes.len() && (self.bytes[self.at] == b'e' || self.bytes[self.at] == b'E')
+    }
+}
+
+fn digit(byte: u8) -> i64 {
+    (byte - b'0') as i64
+}
+
+fn to_float(negative: bool, whole: i64, fraction: i64, fraction_digits: i64) -> f64 {
+    let mut scale = 1;
+    for _ in 0..fraction_digits {
+        scale *= 10;
+    }
+    let magnitude = crate::to_f64(whole) + crate::to_f64(fraction) / crate::to_f64(scale);
+    if negative {
+        0.0 - magnitude
+    } else {
+        magnitude
     }
 }
 

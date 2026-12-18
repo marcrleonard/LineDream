@@ -1,0 +1,103 @@
+// Sine and cosine in plain f64 arithmetic: fdlibm's kernels (as in musl), with Cody-Waite reduction by π/2.
+//
+// The library's own `f64::sin` and `f64::cos` are proved accurate, but they use fused multiply-adds, which
+// Rattle's stage-0 backend can't compile yet (its bootstrap lists `mul_add` as uncompiled). These use only
+// +, -, * and comparisons, so a sketch runs under any of Rattle's backends. They are within an ulp or so for
+// |x| below 10^6 radians, which covers any angle a sketch draws; past that they lose accuracy.
+
+/// 1.5 · 2^52. Adding and then subtracting it rounds a float below 2^51 to the nearest integer, ties to even.
+const ROUNDER: f64 = 6755399441055744.0;
+
+const INV_PIO2: f64 = 6.36619772367581382433e-01;
+const PIO2_1: f64 = 1.57079632673412561417e+00;
+const PIO2_2: f64 = 6.07710050630396597660e-11;
+const PIO2_2T: f64 = 2.02226624879595063154e-21;
+
+const S1: f64 = -1.66666666666666324348e-01;
+const S2: f64 = 8.33333333332248946124e-03;
+const S3: f64 = -1.98412698298579493134e-04;
+const S4: f64 = 2.75573137070700676789e-06;
+const S5: f64 = -2.50507602534068634195e-08;
+const S6: f64 = 1.58969099521155010221e-10;
+
+const C1: f64 = 4.16666666666666019037e-02;
+const C2: f64 = -1.38888888888741095749e-03;
+const C3: f64 = 2.48015872894767294178e-05;
+const C4: f64 = -2.75573143513906633035e-07;
+const C5: f64 = 2.08757232129817482790e-09;
+const C6: f64 = -1.13596475577881948265e-11;
+
+/// sin(x + y) for |x + y| ≤ π/4, where y is the tail of x.
+fn kernel_sin(x: f64, y: f64) -> f64 {
+    let z = x * x;
+    let v = z * x;
+    let r = S2 + z * (S3 + z * (S4 + z * (S5 + z * S6)));
+    x - ((z * (0.5 * y - v * r) - y) - v * S1)
+}
+
+/// cos(x + y) for |x + y| ≤ π/4, where y is the tail of x.
+fn kernel_cos(x: f64, y: f64) -> f64 {
+    let z = x * x;
+    let r = z * (C1 + z * (C2 + z * (C3 + z * (C4 + z * (C5 + z * C6)))));
+    let hz = 0.5 * z;
+    let w = 1.0 - hz;
+    w + (((1.0 - w) - hz) + (z * r - x * y))
+}
+
+/// x - n·π/2 as a head and a tail, and n mod 4.
+fn reduce(x: f64) -> (f64, f64, u64) {
+    if x > -0.7853981633974483 && x < 0.7853981633974483 {
+        return (x, 0.0, 0);
+    }
+    let shifted = x * INV_PIO2 + ROUNDER;
+    let quadrant = shifted.to_bits() & 3;
+    let n = shifted - ROUNDER;
+
+    // fdlibm's second round of Cody-Waite: π/2 as PIO2_1 + PIO2_2 + PIO2_2T, good to about 118 bits.
+    let t = x - n * PIO2_1;
+    let w0 = n * PIO2_2;
+    let r = t - w0;
+    let w = n * PIO2_2T - ((t - r) - w0);
+    let head = r - w;
+    let tail = (r - head) - w;
+    (head, tail, quadrant)
+}
+
+pub fn sin(x: f64) -> f64 {
+    if x != x || x - x != 0.0 {
+        return f64::NAN;
+    }
+    let (y0, y1, n) = reduce(x);
+    match n {
+        0 => kernel_sin(y0, y1),
+        1 => kernel_cos(y0, y1),
+        2 => -kernel_sin(y0, y1),
+        _ => -kernel_cos(y0, y1),
+    }
+}
+
+pub fn cos(x: f64) -> f64 {
+    if x != x || x - x != 0.0 {
+        return f64::NAN;
+    }
+    let (y0, y1, n) = reduce(x);
+    match n {
+        0 => kernel_cos(y0, y1),
+        1 => -kernel_sin(y0, y1),
+        2 => -kernel_cos(y0, y1),
+        _ => kernel_sin(y0, y1),
+    }
+}
+
+/// `x` modulo `m`, in [0, m), for `m > 0` and |x / m| below 2^51. Like Python's `%`.
+pub fn modulo(x: f64, m: f64) -> f64 {
+    let k = (x / m + ROUNDER) - ROUNDER;
+    let mut r = x - k * m;
+    if r < 0.0 {
+        r += m;
+    }
+    if r >= m {
+        r -= m;
+    }
+    r
+}

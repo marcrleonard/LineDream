@@ -13,7 +13,7 @@ fn main() -> ExitCode {
     let mut rings = Group::new("rings");
     let mut r = 10;
     while r < 180 {
-        rings.add(Circle::new(300.0, 200.0, r as f64).stroke("#1C1B18"));
+        rings.add(Circle::new(300.0, 200.0, to_f64(r)).stroke("#1C1B18"));
         r += 10;
     }
     canvas.add(rings);
@@ -21,8 +21,8 @@ fn main() -> ExitCode {
     // One continuous sine stroke, rotated about its center.
     let mut points = Vec::new();
     for x in 40..561 {
-        let x = x as f64;
-        points.push((x, 200.0 + 40.0 * (x / 25.0).sin()));
+        let x = to_f64(x);
+        points.push((x, 200.0 + 40.0 * trig::sin(x / 25.0)));
     }
     let mut wave = Line::new(&points).stroke("#C2410C");
     wave.rotate(-15.0);

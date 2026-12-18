@@ -43,8 +43,8 @@ pub fn translation(x: f64, y: f64, z: f64) -> Matrix {
 pub fn rotation(theta: f64, axis: (f64, f64, f64)) -> Matrix {
     let theta = theta * std::f64::consts::PI / 180.0;
     let (x, y, z) = axis;
-    let s = theta.sin();
-    let c = theta.cos();
+    let s = crate::trig::sin(theta);
+    let c = crate::trig::cos(theta);
     let c1 = 1.0 - c;
 
     let mut m = identity();

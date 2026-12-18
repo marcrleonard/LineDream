@@ -8,30 +8,35 @@ test in `tests/test_all.py` and the README's quickstart produce the same SVG, nu
 #![dialect(Rust)]
 
 use linedream::*;
+use std::process::ExitCode;
 
-fn main() {
+// Stage 0 needs `main` to return a byte or an ExitCode.
+fn main() -> ExitCode {
     let mut canvas = Canvas::new(600.0, 400.0);
     canvas.background_color = Some(String::from("#F4EEE1"));
 
     let mut rings = Group::new("rings");
     let mut r = 10;
     while r < 180 {
-        rings.add(Circle::new(300.0, 200.0, r as f64).stroke("#1C1B18"));
+        rings.add(Circle::new(300.0, 200.0, to_f64(r)).stroke("#1C1B18"));
         r += 10;
     }
     canvas.add(rings);
 
     let mut points = Vec::new();
     for x in 40..561 {
-        let x = x as f64;
-        points.push((x, 200.0 + 40.0 * (x / 25.0).sin()));
+        let x = to_f64(x);
+        points.push((x, 200.0 + 40.0 * trig::sin(x / 25.0)));
     }
     let mut wave = Line::new(&points).stroke("#C2410C");
     wave.rotate(-15.0);
     canvas.add(wave);
 
     canvas.add(Text::with_layout("LineDream", 24.0, 360.0, &Layout::new().font_size(28.0)).stroke("#1C1B18"));
-    canvas.save("hello.svg").unwrap();
+    match canvas.save("hello.svg") {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(_) => ExitCode::FAILURE,
+    }
 }
 ```
 
@@ -72,9 +77,13 @@ fn main() {
   `frame_index`. The experimental `TextLine` wasn't exported in Python either.
 - **Same as Python, on purpose:** `scale` scales about (0, 0), not the shape's center. `rotate` follows
   `BaseShape.rotate` step for step, so a rotated rectangle lands on the same coordinates.
-- **Numbers:** whole numbers are written without `.0`, and Rattle's `sin` and `cos` are proved accurate
-  to 2⁻⁵⁶ but aren't always the nearest float. So the SVG can differ from Python's in the last digit.
-  `tools/compare_svg.py` compares numbers as floats.
+- **Trigonometry is the crate's own.** `linedream::trig::{sin, cos}` are fdlibm's kernels in plain `f64`
+  arithmetic. Rattle's library versions are proved accurate, but they use fused multiply-adds, which the
+  stage-0 backend can't compile yet. Across ±20,000 radians these are within 1 ulp of glibc, and the golden
+  test's coordinates come out bit for bit the same as Python's. Use them in sketches too
+  (`trig::sin(x)`, not `x.sin()`), for the same reason.
+- **Numbers:** whole numbers are written without `.0`. `tools/compare_svg.py` compares numbers as floats,
+  so Python's `120.0` matches `120`.
 
 ## Verification
 
@@ -93,8 +102,10 @@ crates to `.rs`, builds them with Cargo and compares the golden test's SVG with 
 Rattle semantics.
 
 **Rattle's stage-0 compiler.** This runs Rattle's reference front end and its verified bootstrap backend
-inside AnTT, so it needs only AnTT, which Cargo builds in about 15 minutes. It compiles `core` through `std`
-and then the port, which is slow, and it checks no contracts or borrows (`--unproved`).
+inside AnTT, so it needs only AnTT, not the self-hosted compiler. On 4 cores and 15 GiB, AnTT builds in 8
+minutes, and the first build of an example takes about 40 minutes, most of it compiling `core` through
+`std`. After an edit to the port, a rebuild takes about 10. It checks no contracts or borrows
+(`--unproved`), but its backend's proof is checked, and the result is a real x86-64 Linux executable.
 
 ```sh
 git clone https://github.com/anthropics/rattle
@@ -103,6 +114,15 @@ git clone https://github.com/anthropics/rattle
 RATTLE=$PWD/rattle/rattle tools/build_stage0.sh golden
 build/golden out.svg && tools/compare_svg.py ../tests/test_master_output.svg out.svg
 ```
+
+Stage 0's backend is deliberately small, and a function that uses an instruction it lacks is left as a stub
+that traps when called. The port keeps to what it has, and so should sketches built this way:
+
+- **`main` returns an `ExitCode`** (or a `u8`). Stage 0 takes no other `main`.
+- **Write `to_f64(n)`, not `n as f64`.** It has no conversion between integers and floats, so
+  `linedream::to_f64` builds the float from its bits. It gives the same float as the cast.
+- **Use `trig::sin` and `trig::cos`.** It has no fused multiply-add, which the library's own versions use.
+  The same goes for `rem_euclid`, `floor`, `round`, `sqrt` and `str::parse::<f64>`.
 
 **The full toolchain, with proofs.** Bootstrap the compiler
 ([4 to 6 hours, 32 GiB](https://github.com/anthropics/rattle/blob/main/rattle/README.md#building-from-source)),

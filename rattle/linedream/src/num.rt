@@ -1,0 +1,19 @@
+// Integer to float without a cast. Rattle's stage-0 backend has no instruction for an integer-to-float
+// conversion, so `n as f64` leaves its function uncompiled there. This builds the float from its bits.
+
+/// 2^52. Below it, a float whose exponent is 52 holds an integer in its low bits.
+const TWO_52: f64 = 4503599627370496.0;
+const EXPONENT_52: u64 = 0x4330_0000_0000_0000;
+
+/// `n` below 2^32, exactly.
+fn small(n: u64) -> f64 {
+    f64::from_bits(EXPONENT_52 | n) - TWO_52
+}
+
+/// `n` as the nearest float, like `n as f64`.
+pub fn to_f64(n: i64) -> f64 {
+    let magnitude = if n < 0 { (n as u64).wrapping_neg() } else { n as u64 };
+    // Both halves are exact, and so is the product, so the sum rounds once, as the cast does.
+    let value = small(magnitude >> 32) * 4294967296.0 + small(magnitude & 0xFFFF_FFFF);
+    if n < 0 { 0.0 - value } else { value }
+}
