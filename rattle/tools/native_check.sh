@@ -13,7 +13,7 @@ work=${1:-$(mktemp -d)}
 mkdir -p "$work"
 
 # Copy each crate, as .rs, without the dialect attribute.
-for crate in linedream examples/golden examples/quickstart examples/example; do
+for crate in linedream examples/golden examples/quickstart examples/example examples/bench; do
   mkdir -p "$work/$crate/src"
   for file in "$here/$crate"/src/*.rt; do
     grep -v '^#!\[dialect(Rust)\]$' "$file" > "$work/$crate/src/$(basename "${file%.rt}").rs"
@@ -40,6 +40,10 @@ path = "examples/quickstart/src/main.rs"
 [[bin]]
 name = "example"
 path = "examples/example/src/main.rs"
+
+[[bin]]
+name = "bench"
+path = "examples/bench/src/main.rs"
 EOF
 
 (cd "$work" && cargo build --quiet --release)

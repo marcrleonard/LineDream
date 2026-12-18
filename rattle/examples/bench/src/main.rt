@@ -1,0 +1,59 @@
+// A heavier sketch for timing, with the same drawing as rattle/tools/bench.py in Python:
+// 2,000 sine strokes of 100 vertices, each rotated (200,000 vertices through the matrix code),
+// 5,000 circles in a layer, and 100 wrapped blocks of Hershey text.
+//
+//     bench [OUTPUT.svg]
+
+#![dialect(Rust)]
+
+use linedream::*;
+use std::process::ExitCode;
+
+const PARAGRAPH: &str = "Generative art for pen plotters, with every shape owning its style and transformations.";
+
+fn main() -> ExitCode {
+    let mut canvas = Canvas::new(1000.0, 1000.0);
+
+    let mut i = 0;
+    while i < 2000 {
+        let fi = to_f64(i);
+        let mut points = Vec::new();
+        let mut j = 0;
+        while j < 100 {
+            let x = to_f64(j) * 10.0;
+            points.push((x, fi * 0.5 + 20.0 * trig::sin(x / 50.0 + fi / 10.0)));
+            j += 1;
+        }
+        let mut line = Line::new(&points);
+        line.rotate(fi * 0.18);
+        canvas.add(line);
+        i += 1;
+    }
+
+    let mut dots = Group::new("dots");
+    let mut k = 0;
+    while k < 5000 {
+        let fk = to_f64(k);
+        let (dx, dy) = CircleMath::distance_to_coords(fk * 7.0, fk / 10.0);
+        dots.add(Circle::new(500.0 + dx, 500.0 + dy, 2.0));
+        k += 1;
+    }
+    canvas.add(dots);
+
+    let layout = Layout::new().width(300.0).font_size(12.0);
+    let mut t = 0;
+    while t < 100 {
+        let ft = to_f64(t);
+        canvas.add(Text::with_layout(PARAGRAPH, 10.0 * ft, 9.0 * ft, &layout));
+        t += 1;
+    }
+
+    let output = std::env::args().nth(1).unwrap_or(String::from("bench.svg"));
+    match canvas.save(&output) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("{}", message);
+            ExitCode::FAILURE
+        }
+    }
+}
