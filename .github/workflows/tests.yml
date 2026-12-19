@@ -65,6 +65,17 @@ jobs:
         working-directory: browser
         run: npm run test:terrain
 
+  kernels:
+    name: Terrain kernels (WebAssembly) match scipy and scikit-image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - name: Test the committed terrain_kernels.wasm
+        run: uv run --no-project --with numpy --with scipy --with scikit-image --with wasmtime --with pytest pytest -v browser/terrain/kernels/test_raster.py
+
   pyodide:
     name: Pyodide (Node)
     runs-on: ubuntu-latest

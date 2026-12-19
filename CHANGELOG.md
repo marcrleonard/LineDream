@@ -18,8 +18,10 @@
   topo map, a Compose button, walk-around navigation, presets, and scenes saved to the browser, a `.json` file or a
   link. See `browser/terrain/README.md`.
 - Terrain's hot loops (`py/fastpaths.py`) now run as Rust compiled to WebAssembly in the browser, where Numba isn't
-  available. A full Vista render takes 2.8 s, down from 10.4 s, with the same strokes. See
-  `browser/terrain/kernels/README.md`.
+  available. A full Vista render takes 2.8 s, down from 10.4 s, with the same strokes. The same module stands in
+  for the scipy and scikit-image functions the renderers call, bit for bit, so the page no longer loads scipy,
+  scikit-image or their 16 dependencies: it downloads 20 MB instead of 56 MB and starts in under half the time.
+  See `browser/terrain/kernels/README.md`.
 - `Line.from_array(xy, **style)` builds a line from an (N, 2) or (N, 3) array.
 - `Group.extend(items)` adds many shapes in one pass.
 

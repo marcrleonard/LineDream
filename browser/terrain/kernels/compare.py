@@ -35,6 +35,7 @@ def dem(n=513, seed=7):
 def run(out_dir, quality="full"):
 	sys.path.insert(0, PY)
 	import fastpaths as fp
+	import raster
 	import terrain_app
 
 	times = {}
@@ -47,15 +48,26 @@ def run(out_dir, quality="full"):
 			times[_n] = times.get(_n, 0.0) + time.perf_counter() - t
 			return r
 		setattr(fp, name, timed)
+	for name in ("gaussian_filter", "zoom", "map_coordinates", "uniform_filter1d", "maximum_filter1d", "find_contours"):
+		f = getattr(raster, name)
+
+		def timed(*a, _f=f, _n=name, **k):
+			t = time.perf_counter()
+			r = _f(*a, **k)
+			times[_n] = times.get(_n, 0.0) + time.perf_counter() - t
+			return r
+		setattr(raster, name, timed)
 
 	g = dem()
 	terrain_app.set_dem(g.astype("float32"), g.shape[0], 12000.0)
-	report = {"backend": fp.BACKEND}
+	report = {"backend": fp.BACKEND, "raster": raster.BACKEND}
 	renders = [
 		("vista-flow", "vista", {"tone": "flow"}),
 		("vista-screen", "vista", {"tone": "screen"}),
 		("strata-flow", "strata", {"paths": "flow"}),
 		("strata-scan", "strata", {"paths": "scan"}),
+		("strata-contour-warp", "strata", {"paths": "contour", "warp": 0.04, "flow_noise": 0.3}),
+		("strata-flow-noise", "strata", {"paths": "flow", "flow_noise": 0.5, "highpass": 6}),
 	]
 	os.makedirs(out_dir, exist_ok=True)
 	for label, mode, params in renders:

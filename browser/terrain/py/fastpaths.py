@@ -348,10 +348,28 @@ def flow_ortho(seeds, vx, vy, cells, flow_len):
 	return out
 
 
-# ------------------------------------------------------------------ no-numba fallbacks
-# Same stopping rules as the kernels above, vectorized over all rays/points that are still marching.
+# ------------------------------------------------------------------ WebAssembly
+# Where numba is missing (the browser), the same kernels compiled from Rust (kernels/src/lib.rs) replace
+# both the numpy fallbacks and the plain-Python loops when the module is there; see wasmkernels.py. Then
+# scipy and scikit-image aren't needed either (raster.py stands in for them).
 
+BACKEND = "numba" if HAVE_NUMBA else "python"
 if not HAVE_NUMBA:
+	try:
+		import wasmkernels as _wasm
+	except Exception:  # missing, or a module it can't use: the fallbacks below take over
+		_wasm = None
+	if _wasm is not None and _wasm.available:
+		BACKEND = f"wasm ({_wasm.backend})"
+		gbuffer_march, visible, cast_shadow = _wasm.gbuffer_march, _wasm.visible, _wasm.cast_shadow
+		visible_ortho, flow_all, flow_ortho, simplify = _wasm.visible_ortho, _wasm.flow_all, _wasm.flow_ortho, _wasm.simplify
+
+
+# ------------------------------------------------------------------ no-numba fallbacks
+# Same stopping rules as the kernels above, vectorized over all rays/points that are still marching. Used only
+# when neither numba nor the WebAssembly module is there.
+
+if BACKEND == "python":
 	from scipy import ndimage
 	from skimage.measure import approximate_polygon
 
@@ -436,18 +454,3 @@ if not HAVE_NUMBA:
 	def simplify(xy, tol):
 		return approximate_polygon(xy, tol)
 
-
-# ------------------------------------------------------------------ WebAssembly
-# Where numba is missing (the browser), the same kernels compiled from Rust (kernels/src/lib.rs) replace
-# both the numpy fallbacks and the plain-Python loops when the module is there; see wasmkernels.py.
-
-BACKEND = "numba" if HAVE_NUMBA else "python"
-if not HAVE_NUMBA:
-	try:
-		import wasmkernels as _wasm
-	except ImportError:
-		_wasm = None
-	if _wasm is not None and _wasm.available:
-		BACKEND = f"wasm ({_wasm.backend})"
-		gbuffer_march, visible, cast_shadow = _wasm.gbuffer_march, _wasm.visible, _wasm.cast_shadow
-		visible_ortho, flow_all, flow_ortho, simplify = _wasm.visible_ortho, _wasm.flow_all, _wasm.flow_ortho, _wasm.simplify

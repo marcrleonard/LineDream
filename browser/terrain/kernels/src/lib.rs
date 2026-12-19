@@ -10,6 +10,8 @@
 //! Grid convention (as in fastpaths.py): world (x, y) -> row = (1 - y) / px, col = x / px, bilinear, with
 //! coordinates clamped to the grid's edge.
 
+pub mod raster;
+
 use std::cell::RefCell;
 use std::slice;
 
@@ -44,7 +46,7 @@ pub struct Lines {
 }
 
 thread_local! {
-    static RESULT: RefCell<Lines> = RefCell::new(Lines::default());
+    pub(crate) static RESULT: RefCell<Lines> = RefCell::new(Lines::default());
 }
 
 #[no_mangle]

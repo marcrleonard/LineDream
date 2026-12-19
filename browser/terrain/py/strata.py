@@ -14,12 +14,11 @@ Every random choice flows from Params.seed, so a (terrain, params) pair is a rep
 from dataclasses import dataclass, replace
 
 import numpy as np
-from scipy import ndimage
-from skimage import measure
 
 from LineDream import Canvas, Line
 
 import fastpaths as fp
+import raster
 
 
 @dataclass
@@ -77,14 +76,14 @@ class Params:
 
 def _noise(rng, n, scale):
 	'''Smooth seeded noise in [-1, 1], tileable.'''
-	f = ndimage.gaussian_filter(rng.standard_normal((n, n)), max(scale * n, 0.5), mode="wrap")
+	f = raster.gaussian_filter(rng.standard_normal((n, n)), max(scale * n, 0.5), mode="wrap")
 	return f / (np.abs(f).max() + 1e-9)
 
 
 def _sample(F, xy):
 	'''Bilinear sample of grid F at unit-square coords xy (k,2), x right, y down.'''
 	n = F.shape[0] - 1
-	return ndimage.map_coordinates(F, [xy[:, 1] * n, xy[:, 0] * n], order=1, mode="nearest")
+	return raster.map_coordinates(F, [xy[:, 1] * n, xy[:, 0] * n], order=1, mode="nearest")
 
 
 def _densify(poly, step):
@@ -107,9 +106,9 @@ def _runs(keep, min_run):
 
 def prepare_field(dem, p, rng):
 	H = np.nan_to_num(dem.astype(np.float64))
-	H = ndimage.zoom(H, p.size / H.shape[0], order=1)[:p.size, :p.size]
+	H = raster.zoom(H, p.size / H.shape[0], order=1)[:p.size, :p.size]
 	if p.blur:
-		H = ndimage.gaussian_filter(H, p.blur)
+		H = raster.gaussian_filter(H, p.blur)
 	H = (H - H.min()) / (np.ptp(H) + 1e-9)
 	H = H ** p.gamma
 
@@ -121,7 +120,7 @@ def prepare_field(dem, p, rng):
 		n = p.size
 		yy, xx = np.mgrid[0:n, 0:n].astype(np.float64)
 		wx, wy = _noise(rng, n, p.warp_scale), _noise(rng, n, p.warp_scale)
-		H = ndimage.map_coordinates(H, [yy + wy * p.warp * n, xx + wx * p.warp * n], order=1, mode="reflect")
+		H = raster.map_coordinates(H, [yy + wy * p.warp * n, xx + wx * p.warp * n], order=1, mode="reflect")
 	return H
 
 
@@ -168,7 +167,7 @@ def paths_rings(H, p, rng, step):
 def paths_contour(H, p, rng, step):
 	n, out = H.shape[0] - 1, []
 	for lvl in np.linspace(0, 1, p.count + 2)[1:-1]:
-		for cnt in measure.find_contours(H, lvl):
+		for cnt in raster.find_contours(H, lvl):
 			out.append(_densify(cnt[:, ::-1] / n, step))
 	return out
 
@@ -176,7 +175,7 @@ def paths_contour(H, p, rng, step):
 def paths_flow(H, p, rng, step):
 	'''Seeded streamlines over the slope field, kept apart with an occupancy grid.'''
 	n = H.shape[0]
-	gy, gx = np.gradient(ndimage.gaussian_filter(H, 2))
+	gy, gx = np.gradient(raster.gaussian_filter(H, 2))
 	a = np.radians(p.angle)
 	# rotate the downhill vector by `angle`: 0 = rivers, 90 = follow contours
 	vx, vy = -gx * np.cos(a) + gy * np.sin(a), -gx * np.sin(a) - gy * np.cos(a)
@@ -196,7 +195,7 @@ def paths_flow(H, p, rng, step):
 def paths_hatch(H, p, rng, step):
 	'''Short strokes along the contour direction, length by slope - an engraving look.'''
 	n = H.shape[0]
-	gy, gx = np.gradient(ndimage.gaussian_filter(H, 1.5))
+	gy, gx = np.gradient(raster.gaussian_filter(H, 1.5))
 	slope = np.hypot(gx, gy)
 	slope /= np.percentile(slope, 99) + 1e-12
 	a = np.radians(p.angle)
@@ -278,7 +277,7 @@ def build(dem, p):
 	step = 1.0 / p.size
 	polys = PATHS[p.paths](H, p, rng, step)
 	M = _mask_field(H, p, rng)
-	D = H - ndimage.gaussian_filter(H, p.highpass) if p.highpass else H
+	D = H - raster.gaussian_filter(H, p.highpass) if p.highpass else H
 	R, pit, to_cam = _camera(p)
 
 	out = []
