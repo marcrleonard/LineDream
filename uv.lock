@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.9"
 resolution-markers = [
     "python_full_version >= '3.12' and sys_platform != 'emscripten'",
@@ -788,7 +788,7 @@ requires-dist = [
     { name = "jinja2", marker = "extra == 'docs'", specifier = "==3.0.3" },
     { name = "lxml", specifier = ">=4.9.3" },
     { name = "numpy", specifier = ">=1.24.0" },
-    { name = "pdoc", marker = "extra == 'docs'", specifier = "==8.0.1" },
+    { name = "pdoc", marker = "extra == 'docs'", specifier = "==14.5.1" },
     { name = "pillow", specifier = ">=10.4.0" },
 ]
 provides-extras = ["docs"]
@@ -1428,15 +1428,16 @@ wheels = [
 
 [[package]]
 name = "pdoc"
-version = "8.0.1"
+version = "14.5.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "jinja2" },
     { name = "markupsafe" },
     { name = "pygments" },
 ]
+sdist = { url = "https://files.pythonhosted.org/packages/e1/32/0022d28c48bba5ef6c76e9b4e23087f5bd30530cab8eb3e202662c0019bd/pdoc-14.5.1.tar.gz", hash = "sha256:4ddd9c5123a79f511cedffd7231bf91a6e0bd0968610f768342ec5d00b5eefee", size = 143718, upload-time = "2024-06-25T21:34:00.946Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b8/ba/a65d41c2adfb38ffed1f13b4abd5db606ed1685a080df06e937ccf4c4035/pdoc-8.0.1-py3-none-any.whl", hash = "sha256:bc7c869b6bc91fbce03802963f2c5b932cae9f557a2098ae1d006ab8f4b04f21", size = 106900, upload-time = "2021-10-29T15:14:31.23Z" },
+    { url = "https://files.pythonhosted.org/packages/b2/20/386b3bec808bcb701a053b20c6719eb5d6914d750586edfbed6c36a79826/pdoc-14.5.1-py3-none-any.whl", hash = "sha256:fda6365a06e438b43ca72235b58a2e2ecd66445fcc444313f6ebbde4b0abd94b", size = 134325, upload-time = "2024-06-25T21:33:58.687Z" },
 ]
 
 [[package]]
