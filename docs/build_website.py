@@ -343,7 +343,13 @@ def build_terrain():
 	src, dst = root / 'terrain', pathlib.Path(BUILD_FOLDER, 'terrain')
 	if dst.exists():
 		shutil.rmtree(dst)
-	shutil.copytree(src, dst, ignore=shutil.ignore_patterns('__pycache__', '*.pyc', 'test'))
+	skip = shutil.ignore_patterns('__pycache__', '*.pyc', 'test')
+
+	def ignore(folder, names):  # of kernels/ (the Rust source of fastpaths' kernels) only the built module ships
+		if pathlib.Path(folder).name == 'kernels':
+			return [n for n in names if n != 'terrain_kernels.wasm']
+		return skip(folder, names)
+	shutil.copytree(src, dst, ignore=ignore)
 	shutil.copy2(root / 'packages.mjs', dst / 'packages.mjs')
 	wheel = next(pathlib.Path(BUILD_FOLDER, 'playground').glob('linedream-*.whl')).name
 	page = dst / 'index.html'

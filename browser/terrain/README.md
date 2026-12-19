@@ -21,8 +21,11 @@ Two renderers, both the Python terrain experiments running unchanged in Pyodide:
 - **Strata** (`py/strata.py`): one family of curves across the whole map (scan lines, rays, a spiral, rings,
   contours, flow lines, engraving hatch), lifted in 3D or pushed sideways.
 
-`py/fastpaths.py` holds the hot loops; it uses Numba when available and falls back to numpy / plain Python, which is
-what runs in the browser. `py/terrain_app.py` is the small API the worker calls.
+`py/fastpaths.py` holds the hot loops. It uses Numba when it's installed. In the browser, where Numba isn't
+available, it uses the same kernels written in Rust and compiled to WebAssembly (`kernels/`, loaded through
+`py/wasmkernels.py`), which make a full Vista render about 3.5× faster than the numpy and plain-Python fallbacks.
+The fallbacks are still used when the module can't be loaded. `py/terrain_app.py` is the small API the worker
+calls.
 
 ## Files
 
@@ -37,8 +40,9 @@ what runs in the browser. `py/terrain_app.py` is the small API the worker calls.
 | `myscenes.mjs` | My scenes in localStorage |
 | `units.mjs` | feet/miles or metres/kilometres for the controls and readouts |
 | `test/` | `node --test` unit tests for the three modules above (no browser, no dependencies) |
-| `worker.mjs` | Pyodide in a worker: loads numpy/scipy/scikit-image + the LineDream wheel, runs renders |
+| `worker.mjs` | Pyodide in a worker: loads numpy/scipy/scikit-image, the LineDream wheel and the kernels, runs renders |
 | `py/` | the renderers |
+| `kernels/` | fastpaths' kernels in Rust, built to `terrain_kernels.wasm` (committed); see `kernels/README.md` |
 
 The whole scene (place, camera, mode, parameters) is kept in the URL hash, so a link reproduces a drawing.
 

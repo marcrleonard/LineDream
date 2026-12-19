@@ -4,7 +4,9 @@
 //   -> {type: "render", id, mode, params, quality}       <- {type: "result", id, svg, seconds, strokes} | {type: "error", id, error}
 import { CORE_PACKAGES, TERRAIN_PACKAGES } from "./packages.mjs";
 
-const MODULES = ["fastpaths.py", "strata.py", "vista.py", "terrain_app.py"];
+const MODULES = ["fastpaths.py", "wasmkernels.py", "strata.py", "vista.py", "terrain_app.py"];
+// fastpaths.py's kernels compiled from Rust (kernels/); without it they fall back to plain Python and numpy.
+const KERNELS = new URL("kernels/terrain_kernels.wasm", import.meta.url);
 let py, app;
 
 async function init({ indexURL, wheel }) {
@@ -18,6 +20,12 @@ async function init({ indexURL, wheel }) {
   py.globals.set("WHEEL", wheel);
   await py.runPythonAsync("import micropip\nawait micropip.install(WHEEL)");
   progress("Loading the terrain renderers…");
+  try {
+    const { instance } = await WebAssembly.instantiate(await (await fetch(KERNELS)).arrayBuffer());
+    py.registerJsModule("terrain_kernels_wasm", instance.exports);
+  } catch (e) {
+    console.warn("terrain kernels: no WebAssembly module, using the Python fallbacks", e);
+  }
   py.FS.mkdirTree("/terrain");
   for (const m of MODULES) py.FS.writeFile(`/terrain/${m}`, await (await fetch(new URL(`py/${m}`, import.meta.url))).text());
   py.runPython("import sys; sys.path.insert(0, '/terrain')");
@@ -25,7 +33,8 @@ async function init({ indexURL, wheel }) {
   const versions = py.runPython(`
 import sys
 from importlib.metadata import version
-f"LineDream {version('linedream')} · Pyodide ${py.version} · Python {sys.version.split()[0]}"
+import fastpaths
+f"LineDream {version('linedream')} · Pyodide ${py.version} · Python {sys.version.split()[0]} · kernels: {fastpaths.BACKEND}"
 `);
   postMessage({ type: "ready", versions });
 }

@@ -4,6 +4,9 @@
 > `terrain-strata` branch; the same files now ship as `browser/terrain/py/` (`strata.py`, `vista.py`,
 > `fastpaths.py`), and `dem.py`'s job is done in the browser by `tiles.mjs`. Line counts are from that time.
 
+> **Status (2026-12):** the first step below is done for the browser. `kernels/` ports every Numba kernel to Rust,
+> built for WebAssembly and called from Pyodide; LineDream itself is unchanged. See `kernels/README.md`.
+
 **Goal:** keep writing LineDream in Python exactly as today, but have all rendering happen in one Rust engine
 that runs both natively (behind the Python API) and in a web browser (compiled to WebAssembly), producing
 identical output in both places.
