@@ -19,6 +19,9 @@
   tiles) drawn as line art by two renderers, Vista (perspective) and Strata (curve families). Camera planner on a
   topo map, a Compose button, walk-around navigation, presets, and scenes saved to the browser, a `.json` file or a
   link. See `browser/terrain/README.md`.
+- Terrain's hot loops (`py/fastpaths.py`) now run as Rust compiled to WebAssembly in the browser, where Numba isn't
+  available. A full Vista render takes 2.8 s, down from 10.4 s, with the same strokes. See
+  `browser/terrain/kernels/README.md`.
 - `Line.from_array(xy, **style)` builds a line from an (N, 2) or (N, 3) array.
 - `Group.extend(items)` adds many shapes in one pass.
 
