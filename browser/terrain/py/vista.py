@@ -18,12 +18,11 @@ Everything shares one visibility test (march from a 3D point toward the eye), so
 from dataclasses import dataclass, replace
 
 import numpy as np
-from scipy import ndimage
-from skimage import measure
 
 from LineDream import Canvas, Group, Line
 
 import fastpaths as fp
+import raster
 
 
 @dataclass
@@ -165,8 +164,8 @@ class Vista:
 		self.s = s
 		self.rng = np.random.default_rng(s.seed)
 		n = self.n = s.size
-		E = ndimage.zoom(np.nan_to_num(dem.astype(np.float64)), n / dem.shape[0], order=1)[:n, :n]
-		self.E = ndimage.gaussian_filter(E, s.smooth) if s.smooth else E
+		E = raster.zoom(np.nan_to_num(dem.astype(np.float64)), n / dem.shape[0], order=1)[:n, :n]
+		self.E = raster.gaussian_filter(E, s.smooth) if s.smooth else E
 		self.k = s.exaggeration / info.width_m       # meters -> world units (map width = 1)
 		self.Z = self.E * self.k
 		self.zmax = self.Z.max()
@@ -174,7 +173,7 @@ class Vista:
 
 		self.width_m = info.width_m
 
-		gv, gu = np.gradient(ndimage.gaussian_filter(self.Z, 1.2), self.px)
+		gv, gu = np.gradient(raster.gaussian_filter(self.Z, 1.2), self.px)
 		self.dzdx, self.dzdy = gu, -gv                # world y points north = -v
 		self.slope = np.percentile(np.hypot(gu, gv), 99.9)
 		if s.curvature:
@@ -190,7 +189,7 @@ class Vista:
 
 	def ground(self, x, y, F=None):
 		F = self.Z if F is None else F
-		return ndimage.map_coordinates(F, [(1 - y) / self.px, x / self.px], order=1, mode="nearest")
+		return raster.map_coordinates(F, [(1 - y) / self.px, x / self.px], order=1, mode="nearest")
 
 	def _world(self, u, v, F=None):
 		u, v = np.asarray(u, float), np.asarray(v, float)
@@ -253,12 +252,12 @@ class Vista:
 
 	def _cast_shadow(self):
 		m = min(self.n, 320)
-		Zc = ndimage.zoom(self.Z, m / self.n, order=1)
+		Zc = raster.zoom(self.Z, m / self.n, order=1)
 		px = 1.0 / (m - 1)
 		hs = np.hypot(self.sun[0], self.sun[1])
 		shadow = fp.cast_shadow(np.ascontiguousarray(Zc), px, self.sun[0] / hs, self.sun[1] / hs, self.sun[2] / hs, self.zmax)
-		sh = ndimage.zoom(shadow.reshape(m, m), self.n / m, order=1)[:self.n, :self.n]
-		return np.clip(ndimage.gaussian_filter(sh, 1.5), 0, 1)
+		sh = raster.zoom(shadow.reshape(m, m), self.n / m, order=1)[:self.n, :self.n]
+		return np.clip(raster.gaussian_filter(sh, 1.5), 0, 1)
 
 	# ------------------------------------------------------------ stroke collection
 
@@ -331,7 +330,7 @@ class Vista:
 		t, hit = fp.gbuffer_march(self.C, np.ascontiguousarray(D), self.Z, self.px, self.zmax, self.slope, zm, 4 * self.n)
 		P = self.C + D * t[:, None]
 		tone = np.where(hit == 1, self.ground(P[:, 0], P[:, 1], self.dark) * (1 - self.fade(P)), -1.0)
-		self.g_tone = ndimage.gaussian_filter(tone.reshape(gh, gw), 0.7)
+		self.g_tone = raster.gaussian_filter(tone.reshape(gh, gw), 0.7)
 		self.g_tone[hit.reshape(gh, gw) != 1] = -1
 		self.g_depth = np.minimum((self.fade(P) * 4).astype(int), 3).reshape(gh, gw)
 		self.g_far = np.where(hit == 1, self.far_frac(P), 1.0).reshape(gh, gw)
@@ -354,8 +353,8 @@ class Vista:
 		v = S1 - S0
 		th = np.arctan2(v[:, 1], v[:, 0]).reshape(gh, gw)
 		m = self.g_hit == 1
-		c = ndimage.gaussian_filter(np.where(m, np.cos(2 * th), 0), 1.5)
-		sn = ndimage.gaussian_filter(np.where(m, np.sin(2 * th), 0), 1.5)
+		c = raster.gaussian_filter(np.where(m, np.cos(2 * th), 0), 1.5)
+		sn = raster.gaussian_filter(np.where(m, np.sin(2 * th), 0), 1.5)
 		return 0.5 * np.arctan2(sn, c)
 
 	def flow_hatch(self, angle, gate=0.0):
@@ -372,7 +371,7 @@ class Vista:
 		w = np.clip(grad / (np.tan(np.radians(2.0)) * self.s.exaggeration), 0, 1)
 		TH = 0.5 * np.arctan2(w * np.sin(2 * TH), w * np.cos(2 * TH) + (1 - w))
 		flat = np.zeros_like(self.g_hit, dtype=bool)
-		tone = ndimage.gaussian_filter(np.where(self.g_hit == 1, np.maximum(self.g_tone, 0), 0), 1.8)
+		tone = raster.gaussian_filter(np.where(self.g_hit == 1, np.maximum(self.g_tone, 0), 0), 1.8)
 		tone[self.g_hit != 1] = -1
 		half = (s.canvas[0] * (1 - 2 * s.margin)) / 2
 		smin, smax = s.flow_sep / half, s.flow_sep_max / half
@@ -400,7 +399,7 @@ class Vista:
 		gh, gw = F.shape
 		col = (S[:, 0] + 1) / 2 * (gw - 1)
 		row = (self.aspect - S[:, 1]) / (2 * self.aspect) * (gh - 1)
-		return ndimage.map_coordinates(F, [row, col], order=order, mode="nearest")
+		return raster.map_coordinates(F, [row, col], order=order, mode="nearest")
 
 	def screen_hatch(self, angle, gate=None):
 		'''Straight etching lines at even screen spacing; tier thresholds turn tone into density.'''
@@ -432,7 +431,7 @@ class Vista:
 		vv, uu = np.mgrid[0:self.n, 0:self.n] * self.px
 		V = np.dstack([self.C[0] - uu, self.C[1] - (1 - vv), self.C[2] - self.Z])
 		F = np.sum(self.N * V, axis=2) / np.linalg.norm(V, axis=2)
-		for cnt in measure.find_contours(ndimage.gaussian_filter(F, 1.0), 0):
+		for cnt in raster.find_contours(raster.gaussian_filter(F, 1.0), 0):
 			if len(cnt) < s.sil_min:
 				continue
 			P = self._world(cnt[:, 1] * self.px, cnt[:, 0] * self.px)
@@ -440,7 +439,7 @@ class Vista:
 			if s.mist is not None:
 				keep &= self.ground(P[:, 0], P[:, 1], self.E) > s.mist
 			if s.lost_edges:
-				dk = ndimage.uniform_filter1d(self.ground(P[:, 0], P[:, 1], self.dark), 7)
+				dk = raster.uniform_filter1d(self.ground(P[:, 0], P[:, 1], self.dark), 7)
 				keep &= dk >= s.lost_edges
 			self.emit(P, keep, "sil")
 
@@ -454,7 +453,7 @@ class Vista:
 		if s.mist is not None:
 			levels = [lv for lv in levels if lv[0] > s.mist] + [(s.mist, "contour")]
 		for elev, style in levels:
-			for cnt in measure.find_contours(self.E, elev):
+			for cnt in raster.find_contours(self.E, elev):
 				P = self._world(cnt[:, 1] * self.px, cnt[:, 0] * self.px)
 				self.emit(P, np.ones(len(P), dtype=bool), "accent" if style == "accent" else "contour")
 
@@ -472,7 +471,7 @@ class Vista:
 		# gate on the same smoothed screen-space tone the flow hatch uses, so the two regions interlock
 		tone_img = None
 		if getattr(self, "g_tone", None) is not None:
-			tone_img = ndimage.gaussian_filter(np.where(self.g_hit == 1, np.maximum(self.g_tone, 0), 0), 1.8)
+			tone_img = raster.gaussian_filter(np.where(self.g_hit == 1, np.maximum(self.g_tone, 0), 0), 1.8)
 		lo, hi = self.E.min() * k, self.E.max() * k
 		levels = np.arange(np.ceil(lo / s.topo_every) * s.topo_every, hi, s.topo_every)
 		placed = []
@@ -481,7 +480,7 @@ class Vista:
 			if s.mist is not None and lv / k <= s.mist:
 				continue
 			index = s.topo_label_every and int(round(lv / s.topo_every)) % s.topo_label_every == 0
-			for cnt in measure.find_contours(self.E, lv / k):
+			for cnt in raster.find_contours(self.E, lv / k):
 				P = self._world(cnt[:, 1] * self.px, cnt[:, 0] * self.px)
 				keep = np.ones(len(P), dtype=bool)
 				if tone_img is None:
@@ -576,7 +575,7 @@ class Vista:
 		sky = np.full(cols, -np.inf)
 		c = np.clip(((S[ok, 0] + 1) / 2 * (cols - 1)).astype(int), 0, cols - 1)
 		np.maximum.at(sky, c, S[ok, 1])
-		sky = ndimage.maximum_filter1d(sky, 5)
+		sky = raster.maximum_filter1d(sky, 5)
 		return lambda x: sky[np.clip(((x + 1) / 2 * (cols - 1)).astype(int), 0, cols - 1)]
 
 	def sky(self):

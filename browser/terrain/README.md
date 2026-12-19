@@ -24,8 +24,9 @@ Two renderers, both the Python terrain experiments running unchanged in Pyodide:
 `py/fastpaths.py` holds the hot loops. It uses Numba when it's installed. In the browser, where Numba isn't
 available, it uses the same kernels written in Rust and compiled to WebAssembly (`kernels/`, loaded through
 `py/wasmkernels.py`), which make a full Vista render about 3.5× faster than the numpy and plain-Python fallbacks.
-The fallbacks are still used when the module can't be loaded. `py/terrain_app.py` is the small API the worker
-calls.
+`py/raster.py` stands in for the scipy and scikit-image functions the renderers use, from the same module, so the
+page loads neither: it downloads 20 MB instead of 56 MB. Without the module, the page loads scipy and
+scikit-image and uses the fallbacks. `py/terrain_app.py` is the small API the worker calls.
 
 ## Files
 
@@ -40,9 +41,9 @@ calls.
 | `myscenes.mjs` | My scenes in localStorage |
 | `units.mjs` | feet/miles or metres/kilometres for the controls and readouts |
 | `test/` | `node --test` unit tests for the three modules above (no browser, no dependencies) |
-| `worker.mjs` | Pyodide in a worker: loads numpy/scipy/scikit-image, the LineDream wheel and the kernels, runs renders |
+| `worker.mjs` | Pyodide in a worker: loads the kernels, numpy (scipy and scikit-image only without the kernels) and the LineDream wheel, runs renders |
 | `py/` | the renderers |
-| `kernels/` | fastpaths' kernels in Rust, built to `terrain_kernels.wasm` (committed); see `kernels/README.md` |
+| `kernels/` | fastpaths' kernels and raster's scipy/scikit-image stand-ins in Rust, built to `terrain_kernels.wasm` (committed); see `kernels/README.md` |
 
 The whole scene (place, camera, mode, parameters) is kept in the URL hash, so a link reproduces a drawing.
 

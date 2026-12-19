@@ -23,6 +23,8 @@ class _Pyodide:
 		import terrain_kernels_wasm as K  # registered by worker.mjs
 		from js import Uint8Array
 		self.K, self.U8 = K, Uint8Array
+		for name in ("memory", "alloc", "dealloc", "find_contours"):  # fail here, not mid-render, on a stale module
+			getattr(K, name)
 
 	def fn(self, name):
 		return getattr(self.K, name)
@@ -30,8 +32,8 @@ class _Pyodide:
 	def write(self, ptr, data):
 		self.U8.new(self.K.memory.buffer, ptr, len(data)).assign(data)
 
-	def read(self, ptr, n):
-		return self.U8.new(self.K.memory.buffer, ptr, n).to_bytes()
+	def read_into(self, ptr, out):
+		self.U8.new(self.K.memory.buffer, ptr, out.nbytes).assign_to(out.view(np.uint8).reshape(-1))
 
 
 class _Wasmtime:
@@ -43,6 +45,8 @@ class _Wasmtime:
 		module = wasmtime.Module.from_file(self.store.engine, WASM)
 		exports = wasmtime.Instance(self.store, module, []).exports(self.store)
 		self.exports, self.memory = exports, exports["memory"]
+		for name in ("alloc", "dealloc", "find_contours"):
+			exports[name]
 
 	def fn(self, name):
 		f, store = self.exports[name], self.store
@@ -51,8 +55,8 @@ class _Wasmtime:
 	def write(self, ptr, data):
 		self.memory.write(self.store, data, ptr)
 
-	def read(self, ptr, n):
-		return bytes(self.memory.read(self.store, ptr, ptr + n))
+	def read_into(self, ptr, out):
+		out.view(np.uint8).reshape(-1)[:] = np.frombuffer(self.memory.read(self.store, ptr, ptr + out.nbytes), dtype=np.uint8)
 
 
 def _load():
@@ -95,32 +99,43 @@ class _Scratch:
 		return ptrs
 
 	def get(self, ptr, dtype, count):
-		dtype = np.dtype(dtype)
-		return np.frombuffer(_B.read(ptr, count * dtype.itemsize), dtype=dtype, count=count).copy()
+		out = np.empty(count, dtype=dtype)
+		if count:
+			_B.read_into(ptr, out)
+		return out
 
 
 class _Resident:
-	"""Grids that many calls share (vista's height field is read by ~1500 visibility calls per render) stay in
-	the module's memory: a slot is rewritten only when handed a different array, or the same one changed."""
+	"""Grids that many calls share stay in the module's memory. vista's height field is read by ~1500 visibility
+	calls per render, and its shading and depth buffers by hundreds of samplings: copying them in each time
+	cost more than the kernels. A grid is copied again only when it's a different array, or a strided sample
+	of the same one (256 elements) changed. The renderers make new arrays rather than edit old ones in place, so that catches
+	edits; an in-place edit that misses every sampled element would go unseen. Keeps the last few grids."""
 
-	def __init__(self):
-		self.slots = {}
+	def __init__(self, keep=8):
+		self.slots, self.keep = {}, keep  # id(array) -> (array, sample, ptr, bytes), oldest first
 
 	@staticmethod
 	def _sample(a):
 		flat = a.reshape(-1)
-		return flat[:: max(1, flat.size // 4096)].copy()
+		return flat[:: max(1, flat.size // 256)].tobytes()
 
-	def put(self, slot, a):
-		held = self.slots.get(slot)
-		if held is not None and held[0] is a and np.array_equal(held[1], self._sample(a)):
+	def put(self, a):
+		held = self.slots.pop(id(a), None)
+		if held is not None and held[0] is a and held[1] == self._sample(a):
+			self.slots[id(a)] = held  # most recent last
 			return held[2]
-		data = _f64(a)
 		if held is not None:
 			_S.dealloc(held[2], held[3])
-		ptr = int(_S.alloc(max(data.nbytes, 8)))
-		_B.write(ptr, data.view(np.uint8).reshape(-1).data)
-		self.slots[slot] = (a, self._sample(a), ptr, max(data.nbytes, 8))
+		while len(self.slots) >= self.keep:
+			old = self.slots.pop(next(iter(self.slots)))
+			_S.dealloc(old[2], old[3])
+		data = _f64(a)
+		size = max(data.nbytes, 8)
+		ptr = int(_S.alloc(size))
+		if data.nbytes:
+			_B.write(ptr, data.view(np.uint8).reshape(-1).data)
+		self.slots[id(a)] = (a, self._sample(a), ptr, size)
 		return ptr
 
 
@@ -153,7 +168,7 @@ def _lines():
 def gbuffer_march(C, D, Z, px, zmax, slope, zmist, maxit):
 	C, D = _f64(C), _f64(D)
 	n = D.shape[0]
-	pz = _R.put("Z", Z)
+	pz = _R.put(Z)
 	pc, pd, pt, ph = _S.pack([C, D], [8 * n, n])
 	_call("gbuffer_march", pc, pd, n, pz, Z.shape[0], Z.shape[1], float(px), float(zmax), float(slope),
 		float(zmist), int(maxit), pt, ph)
@@ -163,7 +178,7 @@ def gbuffer_march(C, D, Z, px, zmax, slope, zmist, maxit):
 def visible(P, C, Z, px, zmax, slope, maxit):
 	P, C = _f64(P), _f64(C)
 	n = P.shape[0]
-	pz = _R.put("Z", Z)
+	pz = _R.put(Z)
 	pp, pc, pv = _S.pack([P, C], [n])
 	_call("visible", pp, n, pc, pz, Z.shape[0], Z.shape[1], float(px), float(zmax), float(slope), int(maxit), pv)
 	return _S.get(pv, np.uint8, n).astype(bool)
