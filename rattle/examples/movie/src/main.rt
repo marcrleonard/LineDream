@@ -1,0 +1,53 @@
+// Renders "Tide" (scene.rt) as numbered SVG frames.
+//
+//     movie OUTPUT_DIR [FRAMES]    writes OUTPUT_DIR/frame_0000.svg and so on
+//     movie - [FRAMES]             draws and serializes every frame, and writes nothing
+//
+// The default is 240 frames: 8 seconds at 30 fps. The second form is for timing the drawing alone from
+// outside (`time movie - 240`), since stage 0 can't compile Rattle's clock (`clock_gettime`).
+
+#![dialect(Rust)]
+
+mod scene;
+
+use linedream::*;
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    let mut args = std::env::args();
+    args.next();
+    let dir = match args.next() {
+        Some(dir) => dir,
+        None => {
+            eprintln!("usage: movie OUTPUT_DIR|- [FRAMES]");
+            return ExitCode::FAILURE;
+        }
+    };
+    let frames: i64 = match args.next() {
+        Some(text) => match text.parse::<i64>() {
+            Ok(n) if n > 0 => n,
+            _ => {
+                eprintln!("FRAMES has to be a positive whole number");
+                return ExitCode::FAILURE;
+            }
+        },
+        None => 240,
+    };
+
+    let mut bytes = 0;
+    let mut i = 0;
+    while i < frames {
+        let svg = scene::scene(to_f64(i) / to_f64(frames)).to_svg();
+        bytes += svg.len();
+        if dir != "-" {
+            let path = format!("{}/frame_{:04}.svg", dir, i);
+            if std::fs::write(&path, svg).is_err() {
+                eprintln!("could not write {} (does the folder exist?)", path);
+                return ExitCode::FAILURE;
+            }
+        }
+        i += 1;
+    }
+    println!("{} frames, {} bytes of SVG", frames, bytes);
+    ExitCode::SUCCESS
+}

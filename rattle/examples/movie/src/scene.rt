@@ -1,0 +1,98 @@
+// "Tide": a looping animation for pen plotters. A grid of nested squares turns and breathes as a wave
+// spreads from a wandering center, under a Lissajous ribbon in its own layer.
+//
+// `scene(t)` draws the frame at time t in [0, 1). Every motion has a whole number of periods in a loop,
+// so frame 0 follows the last one without a seam. The movie executable and the WebAssembly build both
+// call this module.
+
+use linedream::*;
+
+pub const WIDTH: f64 = 960.0;
+pub const HEIGHT: f64 = 540.0;
+
+const TAU: f64 = 6.283185307179586;
+const INK: &str = "#1C1B18";
+const RIBBON: &str = "#C2410C";
+const PAPER: &str = "#F4EEE1";
+
+pub fn scene(t: f64) -> Canvas {
+    let mut canvas = Canvas::new(WIDTH, HEIGHT);
+    canvas.background_color = Some(String::from(PAPER));
+
+    // The wave's center wanders on a figure of eight.
+    let origin_x = WIDTH / 2.0 + 220.0 * trig::cos(TAU * t);
+    let origin_y = HEIGHT / 2.0 + 110.0 * trig::sin(2.0 * TAU * t);
+
+    let mut grid = Group::new("grid");
+    let cell = 60.0;
+    let mut row = 0;
+    while row < 9 {
+        let mut col = 0;
+        while col < 16 {
+            let cx = cell / 2.0 + cell * to_f64(col);
+            let cy = cell / 2.0 + cell * to_f64(row);
+            let (dx, dy) = (cx - origin_x, cy - origin_y);
+            let distance = distance_of(dx, dy);
+            let phase = TAU * (2.0 * t - distance / 320.0);
+            let swell = 0.5 + 0.5 * trig::sin(phase);
+            let angle = 45.0 * trig::sin(phase);
+
+            let mut outer = Square::new(cx, cy, 22.0 + 22.0 * swell).stroke(INK);
+            outer.rotate(angle);
+            grid.add(outer);
+
+            let mut inner = Square::new(cx, cy, 10.0 + 12.0 * (1.0 - swell)).stroke(INK);
+            inner.rotate(-2.0 * angle);
+            grid.add(inner);
+            col += 1;
+        }
+        row += 1;
+    }
+    canvas.add(grid);
+
+    // Three strands of a 3:4 Lissajous figure, sliding through each other.
+    let mut ribbon = Group::new("ribbon");
+    let mut strand = 0;
+    while strand < 3 {
+        let offset = 0.05 * to_f64(strand);
+        let mut points = Vec::new();
+        let mut i = 0;
+        while i <= 900 {
+            let u = TAU * to_f64(i) / 900.0;
+            points.push((
+                WIDTH / 2.0 + 380.0 * trig::sin(3.0 * u + TAU * t + offset),
+                HEIGHT / 2.0 + 200.0 * trig::sin(4.0 * u + offset),
+            ));
+            i += 1;
+        }
+        ribbon.add(Line::new(&points).stroke(RIBBON).stroke_width(1.5));
+        strand += 1;
+    }
+    canvas.add(ribbon);
+
+    // A title on a paper-colored plate.
+    canvas.add(Rectangle::new(150.0, 509.0, 260.0, 34.0).fill(PAPER).stroke(INK));
+    let layout = Layout::new().width(260.0).font_size(18.0).align(Align::Center);
+    canvas.add(Text::with_layout("LineDream / Rattle", 20.0, 504.0, &layout).stroke(INK));
+
+    canvas
+}
+
+/// The length of (dx, dy), by Newton's method, since stage 0 can't compile `f64::sqrt`.
+fn distance_of(dx: f64, dy: f64) -> f64 {
+    let square = dx * dx + dy * dy;
+    if square == 0.0 {
+        return 0.0;
+    }
+    let mut x = if square > 1.0 { square } else { 1.0 };
+    let mut i = 0;
+    while i < 40 {
+        let next = 0.5 * (x + square / x);
+        if next >= x {
+            break;
+        }
+        x = next;
+        i += 1;
+    }
+    x
+}

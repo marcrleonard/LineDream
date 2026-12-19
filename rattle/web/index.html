@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tide, live</title>
+<meta name="claude:search" content="A generative line-art animation, Tide, drawn live in the browser by LineDream compiled to WebAssembly: a grid of turning squares under a Lissajous ribbon. Live meters show how long each frame takes to draw against the 60 fps budget, with sliders for speed and load. Below, the same loop as a movie rendered frame by frame by a Rattle executable, and a speed comparison.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#1C1B18;--ink:#F4EEE1;--dim:#B9B2A3;--paper:#F4EEE1;--rust:#E8672A;--line:#3A3832}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:24px 20px 56px}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0 0 6px;font-weight:700}
+h2{font-size:clamp(24px,3.4vw,34px);line-height:1.1;margin:0 0 8px}
+p{max-width:68ch;margin:0 0 12px;color:var(--dim)}
+.top{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:start;margin-top:18px}
+#stage{background:var(--paper);border-radius:6px;aspect-ratio:16/9;overflow:hidden}
+#stage svg{display:block;width:100%;height:auto}
+.panel{display:grid;gap:14px}
+.meter b{display:block;font-size:40px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums}
+.meter span{color:var(--dim);font-size:14px}
+.meter.hot b{color:var(--rust)}
+.budget{height:10px;background:var(--line);border-radius:5px;overflow:hidden}
+.budget i{display:block;height:100%;width:0;background:var(--rust)}
+label{display:grid;gap:4px;font-size:14px;color:var(--dim)}
+input[type=range]{width:100%;height:44px;accent-color:var(--rust)}
+button{font:600 16px/1 inherit;font-family:inherit;min-height:44px;padding:0 18px;border-radius:6px;border:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--rust);outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+section{margin-top:48px;padding-top:28px;border-top:1px solid var(--line)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}
+video{width:100%;border-radius:6px;background:var(--paper);display:block}
+.bars{display:grid;gap:12px;margin-top:6px}
+.bar{display:grid;grid-template-columns:150px minmax(0,1fr) 90px;gap:10px;align-items:center;font-size:15px}
+.bar .track{height:22px;background:var(--line);border-radius:4px;position:relative;overflow:hidden}
+.bar .fill{height:100%;background:var(--ink);border-radius:4px}
+.bar.rattle .fill{background:var(--rust)}
+.bar em{font-style:normal;font-variant-numeric:tabular-nums;text-align:end}
+.note{font-size:13px;color:var(--dim);margin-top:12px}
+#err{display:none;background:#5a1d0c;padding:12px 16px;border-radius:6px;margin-top:12px}
+@media(max-width:860px){.top,.two{grid-template-columns:minmax(0,1fr)}.bar{grid-template-columns:110px minmax(0,1fr) 76px}}
+@media(prefers-reduced-motion:reduce){#stage{outline:1px dashed var(--dim)}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Tide, drawn live</h1>
+  <p>LineDream's Rattle port, compiled to WebAssembly, redraws the whole sketch from scratch every frame: 288 rotated squares, a 2,700-vertex ribbon and Hershey text, serialized to SVG and swapped into the page.</p>
+  <div id="err"></div>
+
+  <div class="top">
+    <div id="stage" role="img" aria-label="Animated line drawing: a grid of squares turning in a wave under an orange Lissajous ribbon"></div>
+    <div class="panel">
+      <div class="meter" id="m-draw"><b>–</b><span>ms to draw one frame in WebAssembly</span></div>
+      <div class="budget" title="Share of a 60 fps frame (16.7 ms) spent drawing"><i id="budget"></i></div>
+      <div class="meter" id="m-room"><b>–</b><span>whole frames would fit in one 60 fps tick</span></div>
+      <div class="meter" id="m-fps"><b>–</b><span>frames per second on screen</span></div>
+      <div class="row">
+        <button id="play" type="button">Pause</button>
+        <button id="step" type="button">Step</button>
+      </div>
+      <label for="speed"><span>Speed <output id="speed-out">1×</output></span>
+        <input id="speed" type="range" min="0.25" max="3" step="0.25" value="1"></label>
+      <label for="load"><span>Load: draw each frame <output id="load-out">1</output> times</span>
+        <input id="load" type="range" min="1" max="100" step="1" value="1"></label>
+    </div>
+  </div>
+
+  <section>
+    <h2>The same loop, rendered by a Rattle executable</h2>
+    <div class="two">
+      <video id="movie" src="tide.mp4" autoplay loop muted playsinline></video>
+      <div>
+        <p>Rattle can't target the web yet, so the movie came from a native executable built by Rattle's stage-0 compiler. It wrote 240 SVG frames (8 seconds at 30 fps), which were then rasterized and encoded. Same <code>scene.rt</code>, same pixels.</p>
+        <div class="bars" id="bars"></div>
+        <p class="note" id="bars-note"></p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+{
+  // Milliseconds per frame, measured on one Linux machine (4 cores), building and serializing the SVG.
+  const measured = [
+    { name: "Rattle stage 0", ms: 68.5, cls: "rattle" },
+    { name: "Native, via rustc", ms: 1.53, cls: "" },
+    { name: "This page (WASM)", ms: null, cls: "", live: true },
+  ];
+
+  const $ = id => document.getElementById(id);
+  const stage = $("stage"), err = $("err");
+  const budgetMs = 1000 / 60;
+  const loopSeconds = 8;
+  let wasm, mem, decoder = new TextDecoder();
+  let t = 0, playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let last = 0, drawAvg = 0, frameAvg = 0;
+
+  const fmt = ms => ms < 10 ? ms.toFixed(2) : ms.toFixed(1);
+
+  function bars(liveMs) {
+    const rows = measured.map(r => ({ ...r, ms: r.live ? liveMs : r.ms }));
+    const max = Math.max(...rows.map(r => r.ms || 0), budgetMs);
+    $("bars").innerHTML = rows.map(r => `
+      <div class="bar ${r.cls}"><span>${r.name}</span>
+        <div class="track"><div class="fill" style="width:${r.ms ? Math.max(1, 100 * r.ms / max) : 0}%"></div></div>
+        <em>${r.ms ? fmt(r.ms) + " ms" : "…"}</em></div>`).join("");
+    $("bars-note").textContent = `A 60 fps frame has ${budgetMs.toFixed(1)} ms. At 68.5 ms, the Rattle build manages about 15 frames a second. Stage 0 is Rattle's small bootstrap compiler, built to be proved, not to be fast; its optimizing compiler wasn't measured.`;
+  }
+
+  function draw() {
+    const load = +$("load").value;
+    const start = performance.now();
+    let n = 0;
+    for (let i = 0; i < load; i++) n = wasm.frame(t);
+    const drawMs = (performance.now() - start) / load;
+    const bytes = new Uint8Array(mem.buffer, wasm.svg_ptr(), n);
+    const svg = decoder.decode(bytes);
+    stage.innerHTML = svg.slice(svg.indexOf("<svg"));
+    drawAvg = drawAvg ? drawAvg * 0.9 + drawMs * 0.1 : drawMs;
+  }
+
+  function show() {
+    $("m-draw").firstElementChild.textContent = fmt(drawAvg);
+    $("m-room").firstElementChild.textContent = Math.floor(budgetMs / drawAvg).toLocaleString();
+    $("m-fps").firstElementChild.textContent = frameAvg ? Math.round(1000 / frameAvg) : "–";
+    const share = 100 * drawAvg * +$("load").value / budgetMs;
+    $("budget").style.width = Math.min(100, share) + "%";
+    $("m-draw").classList.toggle("hot", share > 100);
+  }
+
+  function tick(now) {
+    if (last) {
+      const dt = now - last;
+      frameAvg = frameAvg ? frameAvg * 0.9 + dt * 0.1 : dt;
+      if (playing) t = (t + dt / 1000 * +$("speed").value / loopSeconds) % 1;
+    }
+    last = now;
+    if (playing) draw();
+    show();
+    requestAnimationFrame(tick);
+  }
+
+  $("play").addEventListener("click", () => { playing = !playing; $("play").textContent = playing ? "Pause" : "Play"; });
+  $("step").addEventListener("click", () => { playing = false; $("play").textContent = "Play"; t = (t + 1 / 240) % 1; draw(); });
+  $("speed").addEventListener("input", e => $("speed-out").textContent = e.target.value + "×");
+  $("load").addEventListener("input", e => $("load-out").textContent = e.target.value);
+  if (!playing) $("play").textContent = "Play";
+
+  bars(null);
+  setInterval(() => bars(drawAvg || null), 1000);
+
+  fetch("tide.wasm")
+    .then(r => { if (!r.ok) throw new Error("tide.wasm didn't load (" + r.status + ")"); return r.arrayBuffer(); })
+    .then(b => WebAssembly.instantiate(b, {}))
+    .then(({ instance }) => {
+      wasm = instance.exports; mem = wasm.memory;
+      draw(); show();
+      requestAnimationFrame(tick);
+    })
+    .catch(e => { err.style.display = "block"; err.textContent = "The WebAssembly module couldn't start here: " + e.message; });
+}
+</script>
+</body>
+</html>
